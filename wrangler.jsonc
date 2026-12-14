@@ -1,0 +1,13 @@
+// Cloudflare Workers static-assets hosting (DL-47). No server code: Cloudflare only serves the files in dist/.
+// public/_headers (CSP, HSTS, ...) is copied into dist/ and applied by Cloudflare to every response.
+{
+  "name": "coolcal",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // Unknown paths (e.g. /history opened directly) get index.html; the app's router shows the right screen.
+    "not_found_handling": "single-page-application",
+  },
+  // No usage analytics or logs of visits (T10).
+  "observability": { "enabled": false },
+}

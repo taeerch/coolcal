@@ -28,7 +28,7 @@ flowchart LR
   user([Owner on iPhone])
   dietitian([Dietitian])
   app[COOLCAL PWA<br/>runs entirely on the iPhone]
-  host[(Cloudflare Pages<br/>static files only)]
+  host[(Cloudflare Workers static assets<br/>static files only)]
   files[(iOS Files / iCloud Drive)]
   share[[iOS share sheet<br/>WhatsApp, Mail]]
 
@@ -55,7 +55,7 @@ flowchart TB
     idb[("IndexedDB<br/>user data (Dexie, ADR 0007)")]
     cache[("Cache Storage<br/>static files")]
   end
-  host[(Cloudflare Pages)]
+  host[(Cloudflare Workers static assets)]
   ui -- "reads/writes via repository adapters" --> idb
   ui -- "postMessage: page images → text lines" --> ocr
   sw -- "fetch, cache" --> host
@@ -69,7 +69,7 @@ flowchart TB
 | Service worker | vite-plugin-pwa (Workbox) | Offline app shell; update flow ("new version available, reload"); runtime cache for large files. Workbox stores clean copies of redirected responses (DL-25). |
 | OCR worker | tesseract.js 7 in a Web Worker | Page image → recognised lines with boxes; second pass for leading numbers. Never touches storage. |
 | IndexedDB | Dexie 4 | All user data, including stored PDF/page images (IMP-10) |
-| Static host | Cloudflare Pages + `_headers` | Serves files, security headers (CSP, HSTS). Receives no user data. |
+| Static host | Cloudflare Workers static assets (`wrangler.jsonc`, DL-47) + `_headers` | Serves files, security headers (CSP, HSTS). Receives no user data. |
 
 ---
 

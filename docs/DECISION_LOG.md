@@ -422,3 +422,12 @@
 - **Trade-off:** the version and checksum are updated by hand. The full scan grows with history, but stays well under a second for a project this size.
 - **In one sentence:** "Every push re-scans the whole history with a pinned, verified copy of gitleaks."
 - **Status:** decided (2026-12-14). **Links:** THREAT_MODEL T12, CON-7.
+
+## DL-47 Hosting: Cloudflare Pages or Cloudflare Workers
+- **Problem:** the plan (and the Phase 2 spike) used Cloudflare Pages. When the owner created the project, the Cloudflare dashboard offered only Workers. The first attempt, a Worker without a configuration file, failed.
+- **Options:** (a) look for a way to keep creating Pages projects; (b) Workers static assets with a small `wrangler.jsonc`; (c) a different host (GitHub Pages, Netlify).
+- **Decision:** (b). `wrangler.jsonc` serves `dist/` with no server code, `single-page-application` fallback for direct links, observability off.
+- **Why:** Cloudflare presents Workers as the successor of Pages. Workers static assets support the same `_headers` file, so the CSP and HSTS work unchanged. GitHub Pages cannot set response headers (CSP, `frame-ancestors`, T14).
+- **Trade-off:** one more config file; the deploy uses Cloudflare's `wrangler` tool at build time (not a project dependency). The DL-25 redirect lesson must be re-checked on the new host.
+- **In one sentence:** "Cloudflare moved static sites from Pages to Workers; we followed with a 10-line config and kept the same security headers."
+- **Status:** decided (2026-12-14); to verify after the first deploy. **Links:** ADR 0002, T10, T14, DL-19, DL-25.

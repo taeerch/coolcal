@@ -49,7 +49,7 @@ Status: **Phase 3 version (2026-12-14)** for the MVP architecture in [ARCHITECTU
 - Nation-state attackers.
 - Authentication and authorisation: not needed while there is no server and no remote access. They become mandatory the moment any remote data store is introduced.
 
-## 5. Planned security headers (Cloudflare Pages `_headers`)
+## 5. Planned security headers (`_headers`, served by Cloudflare Workers static assets, DL-47)
 
 `Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; manifest-src 'self'`
 plus `Strict-Transport-Security: max-age=31536000`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (deny camera, microphone, geolocation and other unused features).
