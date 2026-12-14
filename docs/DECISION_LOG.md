@@ -1,0 +1,387 @@
+# Decision Log: Problems, Dilemmas and Solutions
+
+**Purpose:** one place that explains *why* COOLCAL is built the way it is. Every problem, open question or dilemma met during development gets an entry: what the problem was, which options existed, what was chosen, and why. This is the document to read before explaining the project (e.g. in an interview or a portfolio review).
+
+**How it relates to other docs:** ADRs in [adr/](adr/) hold the formal record of major architecture decisions. This log is broader and more conversational. It also covers small product and implementation dilemmas. When an entry has an ADR, it links to it.
+
+**Rules (see AGENTS.md):** add an entry whenever a problem or dilemma appears, even before it is solved (status *Open*). Never delete entries. If a decision changes, mark the old one *Superseded* and add a new entry. No personal data: describe the plan with synthetic examples only.
+
+**Entry format:** Problem · Options · Decision · Why · Trade-off · Status · Links. "In one sentence" is the short version to use when explaining it.
+
+| ID | Topic | Category | Status |
+|---|---|---|---|
+| [DL-1](#dl-1) | Native app or web app on an iPhone without a Mac | Architecture | Decided (spike pending) |
+| [DL-2](#dl-2) | The dietitian's PDF has no text (image-only) | Product / technical | Decided: **GO** for OCR import |
+| [DL-3](#dl-3) | Where the PDF is read: on the phone or in the cloud (AI) | Privacy / architecture | Decided |
+| [DL-4](#dl-4) | iPhone may delete the app's data | Data durability | Decided; multi-day check pending |
+| [DL-5](#dl-5) | When to build backup | Planning | Decided |
+| [DL-6](#dl-6) | Where nutrition values come from | Data | Decided, partly verified |
+| [DL-7](#dl-7) | Raw vs cooked weights | Domain correctness | Decided |
+| [DL-8](#dl-8) | The plan has no written calorie/macro targets | Product | Decided |
+| [DL-9](#dl-9) | "As much as you like", "a portion", "2–3": quantities that are not numbers | Domain modelling | Decided |
+| [DL-10](#dl-10) | History must not change when food data or the plan changes | Data integrity | Decided |
+| [DL-11](#dl-11) | The plan changes often (about every two weeks) | Product / data model | Decided |
+| [DL-12](#dl-12) | Hebrew right-to-left UI and a Hebrew PDF report | UI / implementation | Decided |
+| [DL-13](#dl-13) | Hosting and security headers | Infrastructure / security | Decided |
+| [DL-14](#dl-14) | Local-only today, server and commercial use tomorrow | Architecture | Decided |
+| [DL-15](#dl-15) | Two scales that disagree | Domain / UX | Decided |
+| [DL-16](#dl-16) | Body-fat and muscle mass | Scope | Decided (optional) |
+| [DL-17](#dl-17) | A public repository built from private health data | Privacy / process | Decided |
+| [DL-18](#dl-18) | The project folder was inside OneDrive | Tooling | Resolved |
+| [DL-19](#dl-19) | Testing a PWA on a real iPhone from a Windows PC | Process | Decided (owner approved) |
+| [DL-20](#dl-20) | OCR drops the leading digits of a line ("180 g" → "0 g") | Implementation | Solved (PC + iPhone) |
+| [DL-21](#dl-21) | Reading the PDF without a PDF library | Implementation / dependencies | Decided |
+| [DL-22](#dl-22) | OCR download size: is the English model needed? | Performance | Decided |
+| [DL-23](#dl-23) | OCR confidence doesn't reveal errors | Product / quality | Decided |
+| [DL-24](#dl-24) | Throwaway spikes vs production code | Process | Decided |
+| [DL-25](#dl-25) | "Safari can't open the page" after deploying | Bug / infrastructure | Fixed, verified on the iPhone |
+| [DL-26](#dl-26) | 7 MB of OCR files on the phone | Performance / UX | Decided (owner may change) |
+| [DL-27](#dl-27) | Plan structure: one document or many tables | Data model | Decided |
+| [DL-28](#dl-28) | Using a food from the bundled dataset | Data model | Decided |
+| [DL-29](#dl-29) | How the screen learns that data changed | Architecture | Decided |
+| [DL-30](#dl-30) | Build small things in-house or add libraries | Dependencies | Decided |
+| [DL-31](#dl-31) | Comparing plan versions ("what changed?") | Data model | Decided |
+| [DL-32](#dl-32) | Where targets live | Data model | Decided (owner approved) |
+| [DL-33](#dl-33) | Schema version per record or per database | Data model | Decided |
+| [DL-34](#dl-34) | Backup encryption: PBKDF2 or Argon2 | Security | Decided |
+| [DL-35](#dl-35) | Meal states: stored or computed | Domain | Decided (refined by DL-38) |
+| [DL-36](#dl-36) | Which day an entry belongs to | Domain / time | Decided (owner approved) |
+| [DL-37](#dl-37) | Eating out at a restaurant | Product | Decided |
+| [DL-38](#dl-38) | An unmarked meal: skipped (0) or unknown? | Product / data correctness | Decided (owner) |
+| [DL-39](#dl-39) | Which way time flows in charts in a Hebrew UI | UX / i18n | Decided (owner) |
+| [DL-40](#dl-40) | "Complete meal": confirmation dialog, undo, or not at all | UX | Decided (owner) |
+| [DL-41](#dl-41) | Wireframes: drawings, a document, or a clickable prototype | Process | Decided |
+| [DL-42](#dl-42) | Undo: a global button, or reversing each action in place | UX | Decided (owner) |
+
+---
+
+<a id="dl-1"></a>
+## DL-1 Native app or web app on an iPhone without a Mac
+- **Problem:** the app must run on an iPhone, but development happens on Windows and there is no Mac.
+- **Options:** native Swift (needs a Mac; free signing expires every 7 days, or $99/yr); React Native/Flutter (iOS builds still need a Mac or a paid build service); cloud web app (needs a server holding health data); **local-first PWA** installed from Safari.
+- **Decision:** local-first PWA with no backend.
+- **Why:** the only option that works from Windows at $0 per year, works offline, and keeps health data on the phone.
+- **Trade-off:** no Apple Health, and storage durability depends on the browser (see DL-4).
+- **In one sentence:** "No Mac and no budget for signing, so I built an installable offline web app and treated data durability as a first-class feature."
+- **Status:** decided; final acceptance after the Phase 2 storage spike. **Links:** [ADR 0002](adr/0002-local-first-pwa.md), [FEASIBILITY §1](FEASIBILITY.md).
+
+<a id="dl-2"></a>
+## DL-2 The dietitian's PDF has no text (image-only)
+- **Problem:** importing the plan from PDF was a core idea. Analysis showed the real PDF is a picture of each page: no text layer, so normal PDF text extraction returns nothing.
+- **Options:** (a) on-device OCR (tesseract.js, Hebrew model); (b) cloud OCR or AI (better accuracy, but data leaves the phone, see DL-3); (c) manual entry only; (d) ask the dietitian for a text PDF (not under our control).
+- **Decision:** the **plan editor is the product, import only pre-fills it.** Build manual entry first. Then OCR on the device → a line parser (meal headings ending in `:`, options separated by `/`, quantities) → a draft with "uncertain" flags → review next to the page image.
+- **Why:** the plan is short (~2 pages) and every value must be checked by the user anyway. Even perfect OCR would not remove the review step, so the review/edit screen has to be excellent regardless.
+- **Trade-off:** OCR adds a few MB of model files and seconds of processing. If accuracy is poor, import is dropped and the fallback is "manual editor with the PDF image shown alongside".
+- **Go/no-go rule:** OCR import is built only if Phase 2 shows that import + corrections is clearly faster than typing.
+- **In one sentence:** "The PDF turned out to be an image, so I designed the editor as the core and made OCR an optional accelerator, with a measured go/no-go."
+- **Phase 2 result (2026-12-14):** every number in the plan read correctly (with the DL-20 fix), and the whole plan takes **2.5 s on the owner's iPhone**. Go.
+- **Status:** decided: **GO**. **Links:** [ADR 0004](adr/0004-on-device-two-pass-ocr-import.md), [research/phase2-ocr.md](research/phase2-ocr.md), [research/plan-pdf-analysis.md](research/plan-pdf-analysis.md), IMP-8…IMP-12.
+
+<a id="dl-3"></a>
+## DL-3 Where the PDF is read: on the phone or in the cloud (AI)
+- **Problem:** an LLM would probably read varied plan layouts best, but the plan is personal health data.
+- **Options:** on-device OCR only; cloud AI opt-in; cloud AI by default.
+- **Decision:** on-device only in v1. AI extraction stays in the backlog as an explicit opt-in.
+- **Why:** owner decision: no external data transfer (Q-6). A cloud call would also need an API key (so a backend) and would treat the document as untrusted input (prompt injection).
+- **In one sentence:** "Privacy beat convenience: nothing leaves the phone unless the user explicitly opts in later."
+- **Status:** decided. **Links:** Q-6, [THREAT_MODEL.md](THREAT_MODEL.md).
+
+<a id="dl-4"></a>
+## DL-4 iPhone may delete the app's data
+- **Problem:** browser storage on iOS is "best effort". Data can be lost (e.g. clearing website data, removing the Home Screen app, storage pressure).
+- **Options:** IndexedDB (most proven on Safari) vs SQLite-WASM on OPFS (real SQL, but newer on iOS); plus `navigator.storage.persist()`.
+- **Decision:** IndexedDB behind a repository interface; request persistent storage; make backup an early feature (DL-5).
+- **Why:** the safest technology today, and the interface means it can be swapped later.
+- **In one sentence:** "I couldn't guarantee the browser keeps data, so I designed for loss: persistent-storage request, encrypted backups, and a tested restore."
+- **Phase 2 result on the iPhone (2026-12-14):** as a Home Screen app, `persist()` was **granted** (it starts as not persisted, so the app must ask). Both IndexedDB and SQLite work and are fast (1,000 rows in 77 ms vs 51 ms; the difference isn't noticeable). IndexedDB stays: no extra 0.9 MB file, no worker, longest track record. Persistence doesn't protect against the user deleting the app, so backup stays early.
+- **Status:** decided; the multi-day survival check (day 3–4, day 7) is pending. **Links:** [research/phase2-storage.md](research/phase2-storage.md), risk R1, DAT-1…DAT-6.
+
+<a id="dl-5"></a>
+## DL-5 When to build backup
+- **Problem:** the suggested build order put backup last.
+- **Decision:** move it to step 3, right after persistence.
+- **Why:** real data must never exist without a way to save it (DL-4).
+- **In one sentence:** "Backup before features, because lost history can't be recreated."
+- **Status:** decided. **Links:** [ROADMAP.md](ROADMAP.md).
+
+<a id="dl-6"></a>
+## DL-6 Where nutrition values come from
+- **Problem:** the app needs calories and macros for Israeli foods, offline, without revealing what the user eats.
+- **Options:** live API calls (USDA, Open Food Facts) vs a **bundled offline dataset**; USDA (English, US foods, public domain) vs **Tzameret**, the Israeli Ministry of Health national nutrition database (Hebrew names, local foods).
+- **Decision:** bundle a pruned offline snapshot. Tzameret is the primary source and USDA is secondary; manual label entry for branded products.
+- **Why:** offline search, no third party sees food searches, no API key in the app.
+- **Formal record:** [ADR 0005](adr/0005-bundled-tzameret-food-data.md) (proposed).
+- **Verified on 2026-12-14** (spike c/d, details in [research/phase2-food-data.md](research/phase2-food-data.md)): Tzameret is published on data.gov.il by the Ministry of Health with licence "Other (Open)"; 4,624 foods with Hebrew and English names; a pruned file with 5 nutrients is ~1.2 MB (~0.2 MB gzipped).
+- **Still to verify:** the exact terms of the data.gov.il licence (attribution and commercial use).
+- **In one sentence:** "I ship the Israeli national food database inside the app, so search is offline and private."
+- **Status:** decided, partly verified. **Links:** NUT-1…NUT-8, Q-10, risk R5.
+
+<a id="dl-7"></a>
+## DL-7 Raw vs cooked weights
+- **Problem:** the plan gives grams *after cooking*. Raw and cooked values differ 2–3× for grains, so a wrong match gives badly wrong numbers.
+- **Decision:** cooked weights only in the MVP. Every food profile has a required `state` field and the matcher never offers a raw profile for a cooked prescription.
+- **In one sentence:** "A silent 3× error is worse than a missing feature, so the state of the food is a required, checked field."
+- **Status:** decided. **Links:** NUT-5, risk R4.
+
+<a id="dl-8"></a>
+## DL-8 The plan has no written calorie/macro targets
+- **Problem:** the dashboard needs targets, but the PDF doesn't state them. The dietitian gives targets separately, and some are a range rather than one number (e.g. an ideal value plus an acceptable range).
+- **Options:** compute targets from the plan only; manual targets only; **manual targets with plan-derived fallback**.
+- **Decision:** the user can enter targets for kcal, protein, carbohydrate, fat (and fibre). Each target can have an ideal value and/or an acceptable range. Where no target exists, the plan-derived range is shown. Every target is labelled with its source.
+- **Why:** real dietitian guidance is often "around X, acceptable between Y and Z". A single number would be false precision.
+- **In one sentence:** "Targets are ranges with a labelled source, because that's how a dietitian actually prescribes them."
+- **Status:** decided (owner answer to Q-7). **Links:** PLN-8, DSH-3, DSH-6.
+
+<a id="dl-9"></a>
+## DL-9 Quantities that are not numbers
+- **Problem:** plans say "2–3", "at least 2", "as much as you like", "a portion of fish".
+- **Decision:** quantity is a typed value with several kinds (exact, count, household unit, range, minimum, unlimited, unquantified). Nothing is converted to a number the dietitian didn't write. Totals that depend on an unquantified item are labelled "partial".
+- **In one sentence:** "The data model stores what the dietitian wrote, not a guess."
+- **Status:** decided. **Links:** PLN-12, DSH-6.
+
+<a id="dl-10"></a>
+## DL-10 History must not change when food data or the plan changes
+- **Problem:** if a food's values are corrected, or the plan changes, old diary days must not silently change.
+- **Decision:** each diary entry stores a **snapshot** of the nutrients at logging time. Plan versions are immutable once used; edits create a new version with an effective date.
+- **In one sentence:** "History is append-only and self-contained, like a ledger."
+- **Status:** decided. **Links:** PLN-3, PLN-9, NUT-3.
+
+<a id="dl-11"></a>
+## DL-11 The plan changes often
+- **Problem:** the plan is dynamic and may be revised about every two weeks, depending on progress and goals (Q-24).
+- **Decision:** fast "duplicate the active version and edit" with a visible diff from the previous version; versions take effect from a chosen date. Frequent changes also increase the value of OCR import (DL-2).
+- **In one sentence:** "Plans are versioned like code: copy, change, see the diff, activate from a date."
+- **Status:** decided. **Links:** PLN-3, PLN-15.
+
+<a id="dl-12"></a>
+## DL-12 Hebrew right-to-left UI and a Hebrew PDF report
+- **Problem:** the UI is Hebrew-first; the dietitian report must be a PDF. JavaScript PDF libraries handle Hebrew shaping and right-to-left text poorly.
+- **Decision:** `dir="rtl"` and logical CSS from day one, English switchable. The report is an HTML page printed to PDF by the browser (iOS share sheet). CSV gets a UTF-8 BOM so Excel shows Hebrew correctly.
+- **In one sentence:** "Let the browser, which already renders Hebrew perfectly, make the PDF."
+- **Status:** decided. **Links:** [ADR 0003](adr/0003-hebrew-first-bilingual-ui.md), DAT-7, risk R12.
+
+<a id="dl-13"></a>
+## DL-13 Hosting and security headers
+- **Problem:** a static host is enough, but a strong Content Security Policy needs real HTTP headers.
+- **Decision:** Cloudflare Pages (supports a `_headers` file). GitHub Pages can't set headers.
+- **Status:** decided (Q-16). **Links:** [FEASIBILITY §2](FEASIBILITY.md).
+
+<a id="dl-14"></a>
+## DL-14 Local-only today, server and commercial use tomorrow
+- **Problem:** v1 must stay simple and local, but a move to a server must not mean a rewrite (CON-8).
+- **Decision:** ports and adapters (domain code never touches storage or UI directly); client-generated UUIDv7 IDs; `userId`, timestamps, soft delete and `schemaVersion` on every record; the backup format doubles as a future API contract.
+- **In one sentence:** "I paid a small structural cost now so a server is an added adapter, not a rewrite."
+- **Status:** decided. **Links:** [FEASIBILITY §7](FEASIBILITY.md), risk R13.
+
+<a id="dl-15"></a>
+## DL-15 Two scales that disagree
+- **Problem:** weight is measured weekly at home and every two weeks on a seca analyser. The devices differ in calibration.
+- **Decision:** trends are computed per device, never merged. No 7-day moving average (too few points); point-to-point change and a linear trend instead.
+- **Status:** decided. **Links:** BOD-2, BOD-4, BOD-7.
+
+<a id="dl-16"></a>
+## DL-16 Body-fat and muscle mass
+- **Problem:** the seca also reports body-fat and muscle mass.
+- **Decision:** supported as optional measurement kinds (priority Could). Same per-device rules as weight.
+- **Status:** decided (owner: optional, Q-22). **Links:** BOD-8.
+
+<a id="dl-17"></a>
+## DL-17 A public repository built from private health data
+- **Problem:** the repository is public (portfolio), but development is driven by a real personal plan.
+- **Decision:** the real file lives only in git-ignored `private/`; docs describe structure with synthetic examples; test fixtures are synthetic; a secret scan runs before commits (from Phase 5). Personal target values are not written into docs either.
+- **Status:** decided. **Links:** AGENTS.md privacy rules, risk R11.
+
+<a id="dl-18"></a>
+## DL-18 The project folder was inside OneDrive
+- **Problem:** cloud sync of a git repository and `node_modules` can corrupt files.
+- **Decision:** moved to `C:\dev\coolcal`.
+- **Status:** resolved (Q-17).
+
+<a id="dl-19"></a>
+## DL-19 Testing a PWA on a real iPhone from a Windows PC
+- **Problem:** the storage and OCR spikes must run on the real iPhone. iOS only allows service workers and persistent storage on HTTPS, so a plain local network address (`http://192.168…`) is not enough. The real plan must not be uploaded anywhere.
+- **Options:** (a) deploy the spike page (code only, no data) to a free Cloudflare Pages preview URL; (b) a temporary tunnel (e.g. Cloudflare Tunnel) to the PC; (c) a local HTTPS certificate trusted on the iPhone (fiddly).
+- **Decision:** (a), approved by the owner on 2026-12-14. The page contains no personal data (a synthetic test image only); on the iPhone the plan is picked from the phone's own files and processed on the device. Nothing is installed from the App Store: the page is opened in Safari and added to the Home Screen, which is required to test storage the way the real app will run.
+- **Status:** decided; deployment pending.
+
+<a id="dl-20"></a>
+## DL-20 OCR drops the leading digits of a line
+- **Problem:** on the real plan, every line that *starts* with a multi-digit number lost all but the last digit: "180 g" became "0 g", "3–4" became "4" (synthetic examples). These are exactly the most important values (gram amounts). Numbers in the middle of a line were always correct.
+- **Investigation:** the word box of the broken number was much narrower than the real number, so the digits are lost when Tesseract splits the right-to-left line into words. Six setting changes (language order, Hebrew only, layout modes, space handling) made no difference.
+- **Options:** (a) accept it and rely on the review screen; (b) cloud OCR (rejected, DL-3); (c) **a targeted second pass**: re-read only the start of lines that begin with a number, using a digits-only English model; (d) image preprocessing (no evidence it targets this bug).
+- **Decision:** (c), two-pass OCR.
+- **Result:** numbers went from 31/37 to **37/37** on the real plan and 4/4 fixes on a synthetic image, with no false changes, for about +0.3 s per page.
+- **In one sentence:** "I measured instead of trusting the confidence score, found that the OCR systematically broke the most important numbers, isolated the cause, and fixed it with a targeted second pass."
+- **Status:** solved on the PC; iPhone confirmation pending. **Links:** [research/phase2-ocr.md](research/phase2-ocr.md), risk R2, IMP-12.
+
+<a id="dl-21"></a>
+## DL-21 Reading the PDF without a PDF library
+- **Problem:** the plan PDF has to become page images for OCR. The usual tool, pdf.js, is a large dependency.
+- **Finding:** the plan's pages are embedded JPEG images, so a ~25-line byte scanner can pull them out unchanged (verified byte-identical).
+- **Decision:** use the scanner for the MVP. If a future PDF has no JPEG images, show "this file isn't supported, use a screenshot or enter manually"; add pdf.js only if that happens in practice.
+- **Trade-off:** works only for this kind of image-only PDF. Accepted, because there is one dietitian and one format today.
+- **In one sentence:** "I looked inside the file before adding a dependency, and 25 lines replaced a library."
+- **Status:** decided.
+
+<a id="dl-22"></a>
+## DL-22 OCR download size: is the English model needed?
+- **Problem:** the English model is 2.9 MB of the ~7.3 MB OCR download. It's used for the digit pass and for Latin text.
+- **Test:** Hebrew model only, for both passes.
+- **Result:** worse: 34/37 numbers, and the digit pass made false corrections.
+- **Decision:** keep the English model. All OCR files are **lazy-loaded** (only when the user imports a plan) and then cached for offline use, so they don't slow down daily use.
+- **Status:** decided. **Links:** [research/phase2-ocr.md](research/phase2-ocr.md), NFR-16.
+
+<a id="dl-23"></a>
+## DL-23 OCR confidence doesn't reveal errors
+- **Problem:** Tesseract reported ~90% confidence on pages where the most important numbers were wrong.
+- **Decision:** never trust page confidence. Validate each field (plausible gram ranges, known units, expected line patterns) and always show the review screen next to the page image.
+- **In one sentence:** "A confident wrong answer is the dangerous one, so every number is validated and reviewed."
+- **Status:** decided. **Links:** IMP-12.
+
+<a id="dl-24"></a>
+## DL-24 Throwaway spikes vs production code
+- **Problem:** Phase 2 needs working code on the iPhone, but the app's architecture is designed only in Phase 3.
+- **Decision:** spikes live in `spikes/` (git-ignored), with plain JavaScript and no build tool. Only the findings are kept, in `docs/research/`. Production code is written from scratch in Phase 5+.
+- **Why:** spike code optimises for learning fast, not for quality. Keeping it out of the product avoids "temporary" code becoming permanent.
+- **Status:** decided.
+
+<a id="dl-25"></a>
+## DL-25 "Safari can't open the page" after deploying
+- **Problem:** on the iPhone, the spike's home page opened but every experiment page showed "Safari can't open the page".
+- **Cause (reproduced locally):** Cloudflare Pages uses "pretty URLs": `/storage.html` answers with a redirect to `/storage`. The offline service worker had stored that *redirected* response and served it for the page. Browsers refuse to display a page from a cached redirected response, so both Safari and Edge failed in the same way.
+- **How it was found:** a small local server that imitates Cloudflare's redirects, plus an automated headless-browser test that opens each page. It failed exactly like the iPhone before the fix and passed after it.
+- **Fix:** the service worker stores clean (non-redirected) copies under both addresses, loads pages network-first (cache only when offline), and deletes the old broken cache when it updates. Verified: fresh install, upgrade from the broken version, and offline navigation.
+- **Lesson for Phase 5:** test against the real host's URL behaviour, not only the dev server. Workbox (planned via vite-plugin-pwa) already cleans redirected responses, but the deploy preview must be part of the test checklist.
+- **In one sentence:** "A difference between my dev server and the real host broke offline pages; I reproduced the host's behaviour locally, fixed the cache, and added it to the test checklist."
+- **Status:** fixed; verified on the iPhone on 2026-12-14.
+
+<a id="dl-26"></a>
+## DL-26 7 MB of OCR files on the phone
+- **Problem:** OCR needs ~7.3 MB on the phone (engine ~3.8 MB, English model 2.9 MB, Hebrew model 0.6 MB). Is that too much?
+- **Context:** this is about the size of two or three iPhone photos. It is downloaded only when the user imports a plan for the first time, not when the app is installed, and daily use never loads it.
+- **Options:** (a) download on first import and keep it (later imports are instant and work offline); (b) delete after every import and download again next time (about every two weeks); (c) a "remove import files" button in settings.
+- **Decision (recommended):** (a) + (c). Keep after the first import; settings show the size and offer to remove it.
+- **Measured:** first-time model loading took 0.7 s on the iPhone once downloaded.
+- **Status:** decided as a recommendation; the owner may choose (b).
+
+<a id="dl-27"></a>
+## DL-27 Plan structure: one document or many tables
+- **Problem:** a plan version holds day templates → meals → components → options → foods. Store them as separate database tables (normalised) or as one nested document?
+- **Decision:** one document per plan version.
+- **Why:** a version is immutable and always read whole (Today screen, editor, diff). One read, one write, no joins; immutability is easy to guarantee.
+- **Trade-off:** you can't query "all options containing food X" directly. Not needed in the MVP; an index can be added later.
+- **In one sentence:** "Immutable snapshots are documents, not rows."
+- **Status:** decided. **Links:** [DATA_MODEL.md §4.3](DATA_MODEL.md).
+
+<a id="dl-28"></a>
+## DL-28 Using a food from the bundled dataset
+- **Problem:** if diary entries pointed into the bundled dataset, a dataset update (new version of Tzameret) could change or remove foods that history and backups depend on.
+- **Decision:** the first time a reference food is used, it is **copied** into the user's own database (food + profile, with its source ID and dataset version).
+- **In one sentence:** "My data never depends on a file that a future release might change."
+- **Status:** decided. **Links:** NUT-3, NUT-10, ADR 0005.
+
+<a id="dl-29"></a>
+## DL-29 How the screen learns that data changed
+- **Problem:** totals must update immediately (DSH-4). Dexie offers "live queries" that do this automatically, but they tie the UI to Dexie.
+- **Decision:** each use case announces what changed (`diary`, `plan`, …) **after** its transaction commits; screens re-run their queries.
+- **Why:** keeps the UI independent of the storage technology (CON-8), and it mirrors how a server would push changes later.
+- **Trade-off:** a bit more code than live queries; queries re-run more often than strictly needed (cheap at this size).
+- **Status:** decided. **Links:** ADR 0006, [ARCHITECTURE.md §4.5](ARCHITECTURE.md).
+
+<a id="dl-30"></a>
+## DL-30 Build small things in-house or add libraries
+- **Problem:** every npm package is code that runs with full access to health data (T8), and it adds size.
+- **Decision:** in-house for small, well-specified pieces: UUIDv7, i18n catalogue, SVG charts, Hebrew search normalisation, PDF image extraction, CSV. Libraries for hard, mature problems: React, Dexie, Zod, tesseract.js, and a ~2 KB router (wouter).
+- **Rule of thumb:** a library is justified when the problem is hard to get right and the library is mature. Otherwise, write and test it.
+- **In one sentence:** "Five runtime dependencies, each justified in writing."
+- **Status:** decided; each dependency still needs owner approval in Phase 5. **Links:** [ARCHITECTURE.md §7](ARCHITECTURE.md).
+
+<a id="dl-31"></a>
+## DL-31 Comparing plan versions ("what changed?")
+- **Problem:** PLN-15 needs a diff between versions, and adherence should be comparable across versions. If every version had brand-new IDs, "the same lunch protein" couldn't be recognised.
+- **Decision:** meals, components and options have **stable keys** that are copied when a version is duplicated. A diff matches by key.
+- **Status:** decided. **Links:** [DATA_MODEL.md §4.3](DATA_MODEL.md).
+
+<a id="dl-32"></a>
+## DL-32 Where targets live
+- **Problem:** targets (kcal, protein…) may change with the plan or on their own (a verbal update from the dietitian).
+- **Options:** (a) inside the plan version; (b) a separate timeline of targets with their own effective dates.
+- **Decision (proposed):** (a). A target change = duplicate the version, edit the targets, activate from a date. Duplicating is fast (PLN-15), and history shows exactly which plan **and** targets were in force on each day.
+- **Trade-off:** one more version per target change.
+- **Status:** decided; approved by the owner on 2026-12-14.
+
+<a id="dl-33"></a>
+## DL-33 Schema version per record or per database
+- **Problem:** FEASIBILITY §7 suggested a `schemaVersion` on every record.
+- **Decision:** track it per database and per backup instead. Migrations always run over the whole database, so a per-record field adds noise and no value. Records keep `id`, `userId`, timestamps and `deletedAt` for future sync.
+- **Status:** decided (supersedes that FEASIBILITY note).
+
+<a id="dl-34"></a>
+## DL-34 Backup encryption: PBKDF2 or Argon2
+- **Problem:** the passphrase must be turned into a key in a way that makes guessing slow.
+- **Decision:** PBKDF2-SHA-256 with 600,000 iterations + AES-256-GCM, both built into the browser. Argon2id is stronger against GPUs but needs a WASM dependency and a lot of memory on the phone. The file records its algorithm, so it can be upgraded later.
+- **In one sentence:** "Built-in, standard crypto with a documented upgrade path, instead of a new dependency."
+- **Status:** decided. **Links:** ADR 0008, T3, T4.
+
+<a id="dl-35"></a>
+## DL-35 Meal states: stored or computed
+- **Problem:** a meal can be not started, partial, complete or skipped (CHK-7). Storing all of them risks contradictions (e.g. "complete" while entries were deleted).
+- **Decision:** store only "skipped", because it is an explicit user choice. The other states are computed from the entries. A day with nothing logged is "no data", never "skipped" and never zero intake.
+- **Status:** decided; refined by the owner's answer in DL-38.
+
+<a id="dl-36"></a>
+## DL-36 Which day an entry belongs to
+- **Problem:** eating after midnight, and travel across time zones, can move entries to the wrong day.
+- **Decision:** the diary day is computed **once, when logging** (local time minus the day-start hour, default 04:00) and stored. It is never recomputed, so travelling doesn't move history.
+- **Status:** decided; 04:00 approved by the owner (Q-9). **Links:** [DATA_MODEL.md §6](DATA_MODEL.md), US-13.
+
+<a id="dl-37"></a>
+## DL-37 Eating out at a restaurant
+- **Problem:** sometimes a planned meal is replaced by a restaurant meal. None of the plan options fit, and the nutrition values are unknown.
+- **Options:** (a) log it as many unplanned foods; (b) skip the meal (wrong: something was eaten); (c) **one "eaten out" action for the whole meal**.
+- **Decision:** (c). A short description, and optionally the user's own kcal/macro estimate, labelled "user estimate". Without an estimate, nutrients are unknown and the day's totals show "incomplete" rather than a made-up number.
+- **Why:** it is honest (no invented values, CON-4 and NUT-6) and fast for a rare event. The dietitian report shows it clearly.
+- **In one sentence:** "When the true value is unknown, the app says so instead of guessing."
+- **Refined by the owner (2026-12-14):** it only happens at **lunch**, so it is a **checkbox next to the lunch title** (one tap), not a form for every meal. Each meal has an "allow eaten out" setting (default: lunch only), so it can be enabled elsewhere if habits change.
+- **Status:** decided (owner request, 2026-12-14). **Links:** CHK-14, US-4b.
+
+<a id="dl-38"></a>
+## DL-38 An unmarked meal: skipped (0) or unknown?
+- **Problem:** the original design never treated an unmarked meal as zero, to protect averages from forgotten logging. The owner's view: if nothing was entered for a meal once the day is over, nothing was eaten.
+- **Tension:** "forgot to log" and "didn't eat" look identical in the data. Counting a forgotten **day** as zero would make weekly averages look like fasting days.
+- **Decision (middle ground):** at the **meal** level, follow the owner: once the day has ended, an unmarked meal in a day that has other entries is **skipped (automatic) = 0**, shown differently from an explicit skip. At the **day** level, keep the protection: a day with nothing logged at all is "no data" and is left out of averages.
+- **In one sentence:** "A missing meal in a logged day means 'didn't eat'; a completely empty day means 'didn't log'."
+- **Status:** decided with the owner on 2026-12-14. **Links:** CHK-7, US-4, [DATA_MODEL.md §4.5](DATA_MODEL.md).
+
+<a id="dl-39"></a>
+## DL-39 Which way time flows in charts in a Hebrew UI
+- **Problem:** in a right-to-left interface, should a time chart run right → left (newest on the left) or keep the common left → right?
+- **Options:** (a) mirror it, consistent with reading direction and with the progress bars that fill from the right; (b) keep left → right, as in most charts and in English.
+- **Proposed:** (a) in Hebrew and (b) in English.
+- **Decision (owner, 2026-12-14):** (b), **left → right in both languages**. It matches how charts are usually read, also by Hebrew readers. The chart is drawn with `dir="ltr"`, and its labels stay in the UI language.
+- **Status:** decided. **Links:** [UX.md §7](UX.md), BOD-3.
+
+<a id="dl-40"></a>
+## DL-40 "Complete meal": confirmation dialog, undo, or not at all
+- **Problem:** CHK-6 said "complete meal" logs default options "with confirmation". A dialog adds a tap every time, for an action that is easy to reverse.
+- **Proposed:** no dialog. Log immediately and show an undo bar (CHK-10). The meal walkthrough is then 3 taps for a whole on-plan day.
+- **Decision (owner, 2026-12-14):** **no "complete meal" action at all.** Today is a plain checklist with checkmarks: one tap per item, a second tap unchecks it, and an item left unmarked is handled by DL-38. 10 taps for an on-plan day, still within the 15-tap goal.
+- **Why:** the owner prefers one clear way to log. A shortcut that logs items you didn't look at can record things you didn't eat.
+- **In one sentence:** "The user chose clarity over a shortcut, and the tap budget still holds."
+- **Status:** decided. **Links:** CHK-6, CHK-10, NFR-3, [UX.md §3.1](UX.md).
+
+<a id="dl-41"></a>
+## DL-41 Wireframes: drawings, a document, or a clickable prototype
+- **Problem:** the Phase 4 exit criterion is "an on-plan day logged in ≤ 15 taps". Static drawings can't show that convincingly.
+- **Decision:** a clickable low-fidelity prototype of 6 phone screens with synthetic data and a **live tap counter**, opened on the iPhone itself. UX.md in the repository holds the flows, the walkthrough result, the component inventory and the accessibility checklist.
+- **Trade-off:** the prototype lives on a private design canvas, not in Git (it needs that canvas's runtime). Screenshots are added to the README later.
+- **Status:** decided.
+
+<a id="dl-42"></a>
+## DL-42 Undo: a global button, or reversing each action in place
+- **Problem:** the prototype had an "undo last action" button. On a checklist it is redundant (tapping again reverses a checkmark), and it isn't obvious *which* action it undoes. The water counter was the one place without a natural way back.
+- **Decision (owner, 2026-12-14):** no global undo. Each action is reversed where it was made: tap the checkmark again, untick "skip" or "eaten out". Water gets a **"−" button next to the glass that asks for confirmation** before removing 150 ml.
+- **Why the confirmation only on "−":** adding water is harmless and frequent; removing is rare, and a mis-tap on "−" would silently lower the day's total.
+- **In one sentence:** "Every action is reversed where it happened; only the one destructive shortcut asks first."
+- **Status:** decided. **Links:** CHK-10, HYD-2, US-8.
+

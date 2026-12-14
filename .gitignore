@@ -1,0 +1,35 @@
+# Personal data — never commit
+/private/
+*.backup.json
+*.coolcal-backup
+exports/
+
+# Real plan PDFs: only synthetic fixtures under tests/fixtures may be committed
+*.pdf
+!tests/fixtures/**/*.pdf
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies & build output
+node_modules/
+dist/
+dev-dist/
+coverage/
+playwright-report/
+test-results/
+.vite/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.log
+
+# Phase 2 throwaway spikes (findings live in docs/research)
+/spikes/

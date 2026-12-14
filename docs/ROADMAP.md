@@ -1,0 +1,55 @@
+# Roadmap
+
+Status: **Draft for review.** Phases follow the project brief. Each phase ends with a report: work done, decisions, files, tests and actual results, limitations, next steps.
+
+| Phase | Goal | Key outputs | Exit criteria | Status |
+|---|---|---|---|---|
+| **1. Requirements** | Agree what to build | REQUIREMENTS, OPEN_QUESTIONS, FEASIBILITY, THREAT_MODEL (prelim), ROADMAP | Owner approves the MVP scope; blocking questions Q-1…Q-6 answered | **Done.** Approved by the owner on 2026-12-14. |
+| **2. Feasibility spikes** | Retire the top technical risks **on the real iPhone** | Throwaway spikes (not merged): (a) IndexedDB vs SQLite-WASM/OPFS persistence + `storage.persist()` on iOS; (b) **on-device Hebrew OCR** (tesseract.js) on the real image-only plan, measuring field-level accuracy, speed on iPhone and model size; (c) Tzameret licence and format check; (d) build an offline food dataset and measure its size | Written findings; ADRs 0002–0005 moved from *Proposed* to *Accepted* | **In progress.** Nearly done: (b) OCR **GO**, 2.5 s on the iPhone ([findings](research/phase2-ocr.md), ADR 0004 accepted); (a) persist() granted, IndexedDB chosen ([findings](research/phase2-storage.md)); (c)+(d) done ([findings](research/phase2-food-data.md), ADR 0005 proposed). **Remaining:** day 3–4 and day 7 durability checks, data.gov.il terms. |
+| **3. System design** | Design before code | ARCHITECTURE.md (C4 context/container/component), DATA_MODEL.md (ERD, constraints, versioning, time rules), finalised THREAT_MODEL, TESTING.md, ADRs | Owner reviews the data model; every MVP requirement traces to a component | **Done (2026-12-14).** [ARCHITECTURE](ARCHITECTURE.md) (incl. traceability), [DATA_MODEL](DATA_MODEL.md) (approved by the owner, with two additions: CHK-14, DL-38), [TESTING](TESTING.md), THREAT_MODEL updated, ADRs 0006–0008. |
+| **4. UX/UI** | Fast mobile flows | User flows, low-fi wireframes for 5 screens, component inventory, accessibility checklist | Wireframe walk-through: an on-plan day logged in ≤ 15 taps | **Draft done (2026-12-14):** [UX.md](UX.md) + clickable prototype (6 screens). Walkthrough: **10 taps** with a ✓ checklist. Owner decisions: no "complete meal", charts left → right. Waiting for the owner's final look at the prototype. |
+| **5. Project init** | Repeatable dev setup | Git repo (outside OneDrive), Vite + TS + PWA skeleton, lint/format/test, CI, gitleaks, `_headers`, deploy preview | CI green on an empty app; deploys to HTTPS; installs to the Home Screen | Not started |
+| **6. MVP build** | Incremental features (order below) | Working app | Each increment: tests pass, docs updated, CHANGELOG entry | Not started |
+| **7. Verify & harden** | Prove quality | Test report, security review, on-device checklist, restore drill | All `M` acceptance criteria pass; no open High findings | Not started |
+| **8. Deploy** | Daily use | Production deploy, installation on the iPhone, DEPLOYMENT.md with recovery steps | Two weeks of real use with no data issues | Not started |
+| **9. Portfolio** | Present the work | Polished README, diagrams, synthetic screenshots, lessons learned | Repo scan shows no personal data | Not started |
+
+## MVP implementation order (re-evaluated from the brief)
+
+Changes from the suggested order, with reasons:
+- **Backup moves from last to step 3.** iOS storage durability is risk R1. Real data must never exist without a way to back it up.
+- **The nutrition catalogue moves before the checklist.** The checklist needs nutrient snapshots at log time. Building it without them would mean rewriting entries later.
+- **PDF import stays late.** It is high-uncertainty and needs the plan editor it pre-fills.
+
+1. Domain core: units, quantities, nutrient math, IDs, diary-day rules (pure TS, heavily unit-tested)
+2. Persistence adapter + schema migrations + **Hebrew-first RTL app shell with English toggle** + profile/preferences/onboarding
+3. **Backup/restore (encrypted) + delete-all + persistent-storage request**
+4. Food catalogue: bundled dataset build script, search, manual label entry, profile versioning
+5. Manual plan editor + plan versioning/activation
+6. Today checklist + daily dashboard
+7. Diary history + daily, weekly and monthly summaries + **share-with-dietitian report (PDF/CSV)**
+8. Body measurements (weekly home scale, bi-weekly seca + waist, per-device trends) + export
+9. Water & coffee
+10. Workout A/B adherence
+11. PDF import: on-device Hebrew OCR + parser + review flow (go/no-go based on the Phase 2 accuracy result)
+12. Polish and accessibility pass
+
+*Measurements moved up (was 10th) because the owner wants bi-weekly tracking from the start, and a measurement history can't be recreated after the fact.*
+
+## Post-MVP backlog (prioritised; not approved for implementation)
+
+| Rank | Feature | Value | Complexity | Security impact | Depends on |
+|---|---|---|---|---|---|
+| 1 | Body-composition tracking from seca reports (if not in MVP, Q-22) | Medium | L | None | Measurements |
+| 2 | Favourite foods / repeat yesterday's meal | High | L | None | Diary |
+| 3 | Adherence analytics + weekly report | High | M | None | Diary |
+| 4 | Reminders (Web Push, home-screen PWA iOS 16.4+) | Medium | M | Low (push needs a server; can be skipped with local-only patterns) | — |
+| 5 | Barcode scanning (camera + Open Food Facts) | Medium | M | Medium (network lookups reveal products) | Catalogue |
+| 6 | Raw/dry food weights with conversion to cooked | Medium | M | None | `state` field (already in schema) |
+| 7 | Recipes with computed nutrition | Medium | M | None | Catalogue |
+| 8 | Advanced workout logging | Medium | M | None | Workout schema |
+| 9 | Grocery list / meal prep | Low–Med | M | None | Plans |
+| 10 | AI-assisted PDF extraction | Depends on parser accuracy | M | **High** (data leaves device) | Q-6 |
+| 11 | Encrypted multi-device sync | Medium | **H** | **High** (backend, auth) | Architecture v2 |
+| 12 | Apple Health | Medium | **Not possible in a PWA** → requires native | — | Native app |
+| 13 | Multi-user / dietitian collaboration | Low for personal use | **H** | **High** | Sync |
