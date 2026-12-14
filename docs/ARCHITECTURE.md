@@ -65,7 +65,7 @@ flowchart TB
 
 | Container | Technology | Responsibility |
 |---|---|---|
-| UI + application core | React 18, TypeScript (strict), Vite build | Screens, use cases, domain logic; one JS bundle with lazy chunks |
+| UI + application core | React 19, TypeScript (strict), Vite build | Screens, use cases, domain logic; one JS bundle with lazy chunks |
 | Service worker | vite-plugin-pwa (Workbox) | Offline app shell; update flow ("new version available, reload"); runtime cache for large files. Workbox stores clean copies of redirected responses (DL-25). |
 | OCR worker | tesseract.js 7 in a Web Worker | Page image → recognised lines with boxes; second pass for leading numbers. Never touches storage. |
 | IndexedDB | Dexie 4 | All user data, including stored PDF/page images (IMP-10) |
@@ -227,7 +227,7 @@ Restore: file → decrypt → parse → Zod validate → migrate to the current 
 
 ---
 
-## 7. Runtime dependencies (proposal; each needs the owner's approval in Phase 5)
+## 7. Runtime dependencies (approved by the owner in Phase 5, 2026-12-14; tesseract.js arrives with the import feature)
 
 | Package | Why | Size impact |
 |---|---|---|
@@ -239,7 +239,7 @@ Restore: file → decrypt → parse → Zod validate → migrate to the current 
 
 **Built in-house instead of adding a dependency:** UUIDv7, i18n catalogue, charts, Hebrew search normalisation, PDF image extraction, CSV writer. Each is small, well-specified and fully unit-tested (DL-30).
 
-Dev dependencies (Vite, vite-plugin-pwa, TypeScript, Vitest, fake-indexeddb, Testing Library, Playwright, fast-check, ESLint + boundaries plugin, Prettier) are listed in [TESTING.md](TESTING.md) and approved together in Phase 5.
+Dev dependencies (Vite, vite-plugin-pwa, TypeScript, Vitest, fake-indexeddb, Testing Library, fast-check, ESLint + boundaries and react-hooks plugins, Prettier) are listed in [TESTING.md](TESTING.md) and were approved in Phase 5. Playwright is added later, when the first end-to-end test is written.
 
 ---
 

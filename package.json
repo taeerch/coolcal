@@ -1,0 +1,55 @@
+{
+  "name": "coolcal",
+  "version": "0.0.0",
+  "description": "Personal nutrition and fitness tracker (local-first PWA)",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test:watch": "vitest",
+    "coverage": "vitest run --coverage",
+    "lint": "eslint .",
+    "typecheck": "tsc",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "size": "node tools/check-bundle-size.mjs",
+    "check": "npm run lint && npm run typecheck && npm run format:check && npm run coverage && npm run build && npm run size"
+  },
+  "type": "module",
+  "private": "true",
+  "dependencies": {
+    "dexie": "4.4.7",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "wouter": "3.13.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "10.17.0",
+    "eslint-plugin-boundaries": "7.4.5",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "fake-indexeddb": "6.2.9",
+    "fast-check": "4.11.0",
+    "jsdom": "31.3.0",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vite": "8.4.3",
+    "vite-plugin-pwa": "2.0.0",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

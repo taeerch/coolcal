@@ -1,0 +1,10 @@
+dist
+dev-dist
+coverage
+spikes
+private
+package-lock.json
+public/icons
+
+# Hand-written docs: keep as written
+*.md

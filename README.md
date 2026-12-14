@@ -1,8 +1,21 @@
 # COOLCAL — Personal Nutrition & Fitness Tracker
 
-> **Status: Phase 1 (Requirements) — in review. No application code exists yet.**
+> **Status: Phase 5 (project setup).** Requirements, design and UX are done; the app is an empty, tested skeleton. Features start in Phase 6.
 
 A planned mobile-first, privacy-preserving app that turns a dietitian's nutrition plan into a fast daily checklist and keeps a reliable history of intake, body measurements, hydration, coffee and workout adherence.
+
+## Development
+
+Requires Node.js 22 or later.
+
+```sh
+npm ci              # install exact versions from the lockfile
+npm run dev         # local dev server
+npm test            # unit and component tests
+npm run check       # everything CI runs: lint, types, format, coverage, build, bundle size
+```
+
+All test data is synthetic. Real plans and personal data live only in the git-ignored `private/` folder.
 
 ## Documentation
 

@@ -63,7 +63,7 @@ Body → due banner → enter weight (device preselected) → banner clears.
 | Primary / secondary button, text field | Everywhere | 44–48 pt high |
 
 ## 5. Visual direction (low-fi, to refine in Phase 6)
-Light neutral ground, dark ink text, **one teal accent** for actions and "done", amber for "check / partial", rust for "missing / above range". Rubik (supports Hebrew and Latin). Cards with 14 px radius. No decorative imagery.
+Light neutral ground, dark ink text, **one teal accent** for actions and "done", amber for "check / partial", rust for "missing / above range". Rubik in the prototype; the app uses the system fonts (DL-44). Cards with 14 px radius. No decorative imagery.
 
 ## 6. Accessibility checklist (NFR-9, WCAG 2.2 AA)
 

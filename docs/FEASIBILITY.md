@@ -57,7 +57,7 @@ The domain has no browser, UI or storage imports, and lint rules enforce this. A
 | Concern | Proposed | Alternatives considered | Why |
 |---|---|---|---|
 | Language | **TypeScript (strict)** | JavaScript | Types matter for unit and quantity correctness and for a domain-heavy codebase. |
-| UI framework | **React 18 + Vite** | Svelte/SvelteKit, Preact, Solid | Mature, accessible component ecosystem, strong testing tools, recognised by reviewers. Svelte would give a smaller bundle; we accept the bundle cost (NFR-16 budget still holds). *Popularity is a factor only through the stated portfolio requirement.* |
+| UI framework | **React (19 at Phase 5) + Vite** | Svelte/SvelteKit, Preact, Solid | Mature, accessible component ecosystem, strong testing tools, recognised by reviewers. Svelte would give a smaller bundle; we accept the bundle cost (NFR-16 budget still holds). *Popularity is a factor only through the stated portfolio requirement.* |
 | PWA tooling | **vite-plugin-pwa (Workbox)** | Hand-written service worker | Precaching and update flow are easy to get subtly wrong by hand. |
 | Local storage | **IndexedDB via Dexie** | SQLite-WASM on OPFS, localStorage | IndexedDB is the most proven persistence on iOS Safari. SQLite-WASM gives real SQL and constraints, but OPFS behaviour on iOS is the riskier dependency (To verify). Repositories sit behind ports, so a migration later stays possible. **Phase 2 spike will compare both.** |
 | Validation | **Zod** at every boundary (import, backup restore, forms) | Valibot, hand-written | Single source for runtime validation + types. |

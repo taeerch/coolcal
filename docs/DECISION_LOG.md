@@ -385,3 +385,38 @@
 - **In one sentence:** "Every action is reversed where it happened; only the one destructive shortcut asks first."
 - **Status:** decided. **Links:** CHK-10, HYD-2, US-8.
 
+## DL-43 npm audit: moderate findings in build-time tools
+- **Problem:** `npm audit` reports 4 moderate findings (glob/minimatch inside workbox-build, pulled in by vite-plugin-pwa ≥ 1.2). The suggested "fix" downgrades vite-plugin-pwa to 1.1.0.
+- **Options:** (a) downgrade the PWA plugin; (b) override the nested versions by hand; (c) accept them, because they run only on the developer machine and in CI, never in the app.
+- **Decision:** (c). `npm audit --omit=dev` (what ships to the phone) reports 0. CI fails on **high** findings in runtime dependencies.
+- **Why:** the affected code runs at build time on trusted input (our own file globs). A downgrade would bring older code with its own bugs; manual overrides break silently.
+- **Trade-off:** the full `npm audit` stays noisy until workbox updates. Re-check on each dependency update.
+- **In one sentence:** "The warnings are in a build tool that never reaches the phone, so we watch them instead of downgrading."
+- **Status:** decided (2026-12-14). **Links:** THREAT_MODEL T8.
+
+## DL-44 Fonts: the prototype's Rubik, or the phone's own fonts
+- **Problem:** the prototype used Rubik. A web font must be either loaded from Google (a third party learns who opens the app, T10) or bundled (~100+ KB per weight).
+- **Options:** (a) Google Fonts; (b) self-hosted Rubik; (c) system fonts (San Francisco and the Hebrew system font on iPhone).
+- **Decision:** (c) for the MVP.
+- **Why:** zero network requests, zero bytes, native look on iOS, and the CSP stays `font-src` free. Hebrew system fonts on iPhone are good.
+- **Trade-off:** the app looks slightly different from the prototype and across platforms. Self-hosting Rubik remains a later option.
+- **In one sentence:** "The phone's own fonts are private, free and already there."
+- **Status:** decided (2026-12-14). **Links:** T10, NFR-16, UX.md §3.
+
+## DL-45 Which GitHub identity publishes the code
+- **Problem:** the global git configuration on the PC uses the owner's university email, and the code will be public. A public commit shows the author's email forever.
+- **Options:** (a) the university account; (b) the personal account with the GitHub noreply address; (c) the personal account with the personal email.
+- **Decision (owner):** personal account `taeerch`, personal email, set **only in this repository's** git config. The global (university) setting is unchanged. The one local commit was re-authored before the first push.
+- **Also decided:** no commit or push without the owner seeing the exact message, author and files first (AGENTS.md).
+- **Trade-off:** the personal email is visible in the public history. Switching to the noreply address later only affects new commits.
+- **In one sentence:** "The project is published under the owner's personal identity, and nothing is published without her approval."
+- **Status:** decided (2026-12-14).
+
+## DL-46 Secret scanning in CI
+- **Problem:** a public repository must never receive a token, a key or personal data by mistake.
+- **Options:** (a) gitleaks GitHub Action; (b) download the gitleaks binary in CI; (c) GitHub's built-in secret scanning only.
+- **Decision:** (a), pinned to a commit SHA, scanning the full history on every push. GitHub's own push protection can be turned on as well.
+- **Why:** simplest setup; free for personal accounts; the scan runs inside GitHub (the action only contacts its licence server for organisation accounts).
+- **Trade-off:** the action itself has a proprietary licence (the gitleaks tool is MIT). If that becomes a problem, switch to (b).
+- **In one sentence:** "Every push is scanned for secrets before it can matter."
+- **Status:** decided (2026-12-14). **Links:** THREAT_MODEL T12, CON-7.

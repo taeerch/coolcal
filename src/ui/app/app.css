@@ -1,0 +1,80 @@
+/* Logical properties only (I18N-2). System fonts: no third-party font requests (T10). */
+:root {
+  --ink: #16201d;
+  --muted: #4a5752;
+  --ground: #f5f6f3;
+  --surface: #ffffff;
+  --line: #e1e5e1;
+  --accent: #0f5f59;
+  font-family: -apple-system, system-ui, 'Segoe UI', Arial, sans-serif;
+  color: var(--ink);
+  background: var(--ground);
+  -webkit-text-size-adjust: 100%;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+a {
+  color: var(--accent);
+}
+.app {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.content {
+  flex: 1;
+  padding-block: 16px;
+  padding-inline: 16px;
+}
+.screen h1 {
+  margin-block: 0 8px;
+  font-size: 1.5rem;
+}
+.muted {
+  color: var(--muted);
+}
+.tabbar {
+  position: sticky;
+  inset-block-end: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--surface);
+  border-block-start: 1px solid var(--line);
+  padding-block: 4px calc(4px + env(safe-area-inset-bottom));
+}
+.tabbar a {
+  min-block-size: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #33403b;
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+.tabbar a[aria-current='page'] {
+  color: var(--accent);
+  font-weight: 700;
+}
+.update-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-block: 8px;
+  padding-inline: 16px;
+  background: #fcefd2;
+  color: #5a3a00;
+}
+.update-banner button {
+  min-block-size: 44px;
+  padding-inline: 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+}

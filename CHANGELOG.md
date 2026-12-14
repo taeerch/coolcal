@@ -7,6 +7,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 - Owner review of the prototype: Today is a ✓ checklist with no "complete meal" action (CHK-6, DL-40); charts run left → right (DL-39); water glass 150 ml shown as an icon (HYD-1); "eaten out" is a checkbox next to lunch only (CHK-14); no global undo, water "−" with confirmation (CHK-10, HYD-2, DL-42).
 
 ### Added
+- Phase 5 project skeleton: Vite + React 19 + TypeScript (strict) PWA with an update prompt, Hebrew RTL / English i18n catalogue, four placeholder tabs, `_headers` (CSP, HSTS), icons; diary-day rule in the domain with tests (US-13); ESLint with lint-enforced layers (ADR 0006), Prettier, Vitest with coverage, bundle-size check; GitHub Actions CI with SHA-pinned actions and gitleaks. DL-43…DL-46.
 - Phase 4 UX draft: UX.md (navigation, flows, ≤ 15-tap walkthrough: 10 or 3 taps, component inventory, accessibility checklist) and a clickable 6-screen prototype with synthetic data; DL-39…DL-41.
 - Owner's data-model review: targets in plan versions, 04:00 day start, unmarked meal in a logged day = skipped (automatic, 0) while an empty day = no data (DL-38), new "eaten out" action (CHK-14, DL-37).
 - Phase 3 design drafts: ARCHITECTURE.md (C4, layers, ports, flows, traceability of every MVP requirement), DATA_MODEL.md (entities, quantities, versioning, time rules, IndexedDB mapping, backup format), TESTING.md, updated THREAT_MODEL (exact CSP, STRIDE), ADRs 0006 (hexagonal), 0007 (Dexie), 0008 (backup encryption); decision log DL-27…DL-36.
