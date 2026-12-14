@@ -414,9 +414,11 @@
 
 ## DL-46 Secret scanning in CI
 - **Problem:** a public repository must never receive a token, a key or personal data by mistake.
-- **Options:** (a) gitleaks GitHub Action; (b) download the gitleaks binary in CI; (c) GitHub's built-in secret scanning only.
-- **Decision:** (a), pinned to a commit SHA, scanning the full history on every push. GitHub's own push protection can be turned on as well.
-- **Why:** simplest setup; free for personal accounts; the scan runs inside GitHub (the action only contacts its licence server for organisation accounts).
-- **Trade-off:** the action itself has a proprietary licence (the gitleaks tool is MIT). If that becomes a problem, switch to (b).
-- **In one sentence:** "Every push is scanned for secrets before it can matter."
+- **Options:** (a) the gitleaks GitHub Action; (b) download the gitleaks binary in CI; (c) GitHub's built-in secret scanning only.
+- **First choice:** (a), pinned to a commit SHA.
+- **What happened:** the first push failed in the action, not because of a leak. On a push the action scans from the parent of the first pushed commit, and the repository's very first commit has no parent, so its git command failed ("Unexpected exit code [1]"). A local full-history scan with gitleaks 8.30.1 found no leaks.
+- **Decision (revised, 2026-12-14):** (b). CI downloads gitleaks 8.30.1, checks its SHA-256 against a value pinned in the workflow, and scans the **whole history** on every push.
+- **Why:** no edge case on the first push; it always scans everything (the action scans only the new commits); the tool is MIT while the action has a proprietary licence; nothing is sent to a licence server. GitHub's own push protection can be turned on as well.
+- **Trade-off:** the version and checksum are updated by hand. The full scan grows with history, but stays well under a second for a project this size.
+- **In one sentence:** "Every push re-scans the whole history with a pinned, verified copy of gitleaks."
 - **Status:** decided (2026-12-14). **Links:** THREAT_MODEL T12, CON-7.
