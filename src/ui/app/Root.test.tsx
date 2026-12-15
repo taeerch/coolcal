@@ -1,9 +1,13 @@
-// First run → onboarding → Today → Settings, with in-memory storage. Synthetic values only.
+// First run → onboarding → Today → Settings → Backup and data, with in-memory storage. Synthetic values only.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Router } from 'wouter';
 import { memoryLocation } from 'wouter/memory-location';
-import { memoryUnitOfWork } from '../../adapters/persistence/memory/unitOfWork';
+import { memoryStorage } from '../../adapters/persistence/memory/unitOfWork';
+import { webCryptoBackup } from '../../adapters/crypto/webCryptoBackup';
+import type { FileSharing } from '../../application/ports';
+import { backupUseCases } from '../../application/usecases/backup';
+import { MIN_ITERATIONS } from '../../domain/backup/envelope';
 import { ChangeBus } from '../../application/changes';
 import { profileUseCases } from '../../application/usecases/profile';
 import { formatUuidV7 } from '../../domain/shared/id';
@@ -23,9 +27,28 @@ function renderApp(path = '/') {
   const bus = new ChangeBus();
   let n = 0;
   let persisted = false;
+  let now = new Date('2027-01-05T10:00:00Z');
+  const clock = { now: () => now, utcOffsetMinutes: () => 120 };
+  const { uow, data } = memoryStorage();
+  const saved: { name: string; text: string }[] = [];
+  const files: FileSharing = {
+    save: async (f) => {
+      saved.push(f);
+      return 'shared';
+    },
+  };
+  const backup = backupUseCases({
+    uow,
+    data,
+    crypto: webCryptoBackup(MIN_ITERATIONS),
+    files,
+    clock,
+    bus,
+    appVersion: '0.1.0',
+  });
   const profile = profileUseCases({
-    uow: memoryUnitOfWork(),
-    clock: { now: () => new Date('2027-01-05T10:00:00Z'), utcOffsetMinutes: () => 120 },
+    uow,
+    clock,
     ids: { next: () => formatUuidV7(1_800_000_000_000 + n++, new Uint8Array(10)) },
     storage: {
       status: async () => ({ persisted, usageBytes: 2_100_000, quotaBytes: 41_000_000_000 }),
@@ -36,10 +59,11 @@ function renderApp(path = '/') {
   const { hook } = memoryLocation({ path });
   render(
     <Router hook={hook}>
-      <Root services={{ bus, profile }} />
+      <Root services={{ bus, profile, backup }} />
     </Router>,
   );
-  return { profile };
+  const laterDays = (days: number) => (now = new Date(now.getTime() + days * 86_400_000));
+  return { profile, backup, saved, laterDays };
 }
 
 const field = (name: RegExp) => screen.getByLabelText(name);
@@ -150,5 +174,114 @@ describe('settings (PRO-3, I18N-1, HYD-1, DAT-6)', () => {
     const status = await screen.findByText('מוגן: הדפדפן לא ימחק את הנתונים מעצמו.');
     expect(status).toBeTruthy();
     expect(within(status.parentElement as HTMLElement).getByText(/בשימוש/)).toBeTruthy();
+  });
+});
+
+describe('backup and data (DAT-1, DAT-2, DAT-4, DAT-5, T4, T18)', () => {
+  async function onBackupScreen() {
+    const app = renderApp('/settings');
+    fireEvent.click(await screen.findByRole('radio', { name: 'ירידה במשקל' }));
+    fireEvent.click(screen.getByRole('button', { name: 'להתחיל' }));
+    fireEvent.click(await screen.findByRole('link', { name: 'גיבוי ונתונים' }));
+    await screen.findByRole('heading', { level: 1, name: 'גיבוי ונתונים' });
+    return app;
+  }
+  const pass = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const chooseFile = (text: string) =>
+    fireEvent.change(screen.getByLabelText('בחירת קובץ גיבוי'), {
+      target: { files: [new File([text], 'coolcal-backup.json', { type: 'application/json' })] },
+    });
+
+  it('DAT-1: prepares an encrypted backup, then saves it with a second tap', async () => {
+    const { saved } = await onBackupScreen();
+    expect(screen.getByText('עוד לא נשמר גיבוי.')).toBeTruthy();
+    pass('סיסמה לקובץ', 'correct horse battery');
+    pass('הסיסמה שוב', 'correct horse battery');
+    expect(screen.getByText('סיסמה טובה.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'הכנת קובץ גיבוי' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'שמירה או שיתוף של הקובץ' }));
+    expect(await screen.findByText('הגיבוי נשמר.')).toBeTruthy();
+    expect(saved).toHaveLength(1);
+    expect(saved[0]?.name).toBe('coolcal-backup-2027-01-05.json');
+    expect(saved[0]?.text).toContain('coolcal-backup-encrypted');
+    expect(await screen.findByText(/^גיבוי אחרון:/)).toBeTruthy();
+  });
+
+  it('refuses a short or mistyped passphrase', async () => {
+    const { saved } = await onBackupScreen();
+    pass('סיסמה לקובץ', 'short');
+    pass('הסיסמה שוב', 'shorter');
+    fireEvent.click(screen.getByRole('button', { name: 'הכנת קובץ גיבוי' }));
+    expect(await screen.findByText('לפחות 8 תווים.')).toBeTruthy();
+    expect(screen.getByText('הסיסמאות לא זהות.')).toBeTruthy();
+    expect(saved).toHaveLength(0);
+  });
+
+  it('T4: an unencrypted export needs an explicit choice and shows a warning', async () => {
+    const { saved } = await onBackupScreen();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'ייצוא בלי הצפנה' }));
+    expect(screen.getByRole('note').textContent).toContain('כל מי שיגיע לקובץ');
+    expect(screen.queryByLabelText('סיסמה לקובץ')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'הכנת קובץ גיבוי' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'שמירה או שיתוף של הקובץ' }));
+    await screen.findByText('הגיבוי נשמר.');
+    expect(saved[0]?.name).toBe('coolcal-backup-2027-01-05-UNENCRYPTED.json');
+  });
+
+  it('DAT-2/T18: restore shows the date and size, and writes only after confirmation', async () => {
+    const { backup, profile } = await onBackupScreen();
+    const file = await backup.create('correct horse battery');
+    if (!file.ok) throw new Error('create failed');
+    await profile.changeGoal('bulk');
+
+    chooseFile(file.value.text);
+    fireEvent.change(await screen.findByLabelText('סיסמת הקובץ'), { target: { value: 'wrong passphrase' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'פתיחת הקובץ' }));
+    expect(await screen.findByText('הסיסמה שגויה, או שהקובץ פגום.')).toBeTruthy();
+
+    pass('סיסמת הקובץ', 'correct horse battery');
+    fireEvent.click(screen.getByRole('button', { name: 'פתיחת הקובץ' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText(/^גיבוי מ-/)).toBeTruthy();
+    expect(within(dialog).getByText(/^רשומות בקובץ:/)).toBeTruthy();
+    expect((await profile.getAppState()).goal).toBe('bulk'); // nothing written yet
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'שחזור והחלפת הנתונים' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'היום' })).toBeTruthy();
+    expect((await profile.getAppState()).goal).toBe('cut');
+  });
+
+  it('T7: a file that is not a backup is refused with a clear message', async () => {
+    await onBackupScreen();
+    chooseFile('{"some":"other json"}');
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'זה לא קובץ גיבוי של COOLCAL.');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('DAT-4: delete all asks first, then returns to onboarding with no data', async () => {
+    const { profile } = await onBackupScreen();
+    fireEvent.click(screen.getByRole('button', { name: 'מחיקת כל הנתונים…' }));
+    const dialog = screen.getByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'ביטול' }));
+    expect((await profile.getAppState()).profile).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'מחיקת כל הנתונים…' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'כן, למחוק הכל' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'שלום! כמה פרטים ומתחילים' })).toBeTruthy();
+    expect((await profile.getAppState()).profile).toBeUndefined();
+  });
+
+  it('DAT-5: Today reminds about a backup after 7 days', async () => {
+    const app = renderApp('/');
+    fireEvent.click(await screen.findByRole('radio', { name: 'ירידה במשקל' }));
+    fireEvent.click(screen.getByRole('button', { name: 'להתחיל' }));
+    await screen.findByRole('heading', { level: 1, name: 'היום' });
+    expect(screen.queryByText('לגבות עכשיו')).toBeNull();
+
+    app.laterDays(8);
+    fireEvent.click(screen.getByRole('link', { name: 'מדידות' }));
+    fireEvent.click(await screen.findByRole('link', { name: 'היום' }));
+    fireEvent.click(await screen.findByRole('link', { name: 'לגבות עכשיו' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'גיבוי ונתונים' })).toBeTruthy();
   });
 });

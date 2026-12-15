@@ -46,6 +46,7 @@ Body → due banner → enter weight (device preselected) → banner clears.
 
 ### 3.6 First run and Settings (built in Phase 6, part 2)
 - **Onboarding:** one screen. Language (עברית / English, switches the screen at once), goal (the only required field), units, then optional birth month, height, weight with the scale used, and waist at the navel. "Start" saves everything in one step. If something is missing, the screen scrolls to the first problem and focuses it. Right after saving, the app asks the browser to protect the data (DAT-6).
+- **Backup and data** (Settings → "Backup and data"): three panels. *Back up:* last backup date, passphrase twice with a strength hint and a "cannot be recovered" note; "export without encryption" is a checkbox that shows a warning (T4). "Prepare backup file", then "Save or share the file" opens the share sheet (two taps, DL-61). *Restore:* choose a file → passphrase if encrypted → the backup's date, version and record count with a warning and "back up the current data first" → "Restore and replace data" (T18). *Delete all data:* a second confirmation with Cancel focused; afterwards the app returns to onboarding (DAT-4, DL-63). Today shows a reminder banner when the last backup is more than 7 days old (DAT-5).
 - **Settings:** opened from the gear in the Today header. Language, goal (applies from today), units, first day of the week, day-start hour (with a one-line explanation), water glass size, and the storage protection status with usage. Each choice is saved immediately.
 
 ## 4. Component inventory

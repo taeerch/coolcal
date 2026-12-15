@@ -1,7 +1,10 @@
+import { useCallback } from 'react';
 import { Link, Route, Switch, useLocation } from 'wouter';
 import { useI18n } from '../i18n/I18nProvider';
 import type { MessageKey } from '../i18n/messages';
+import { Backup } from '../screens/Backup';
 import { Settings } from '../screens/Settings';
+import { useQuery, useServices } from './services';
 import { UpdateBanner } from './UpdateBanner';
 
 const TABS: { path: string; label: MessageKey }[] = [
@@ -10,6 +13,23 @@ const TABS: { path: string; label: MessageKey }[] = [
   { path: '/plan', label: 'nav.plan' },
   { path: '/body', label: 'nav.body' },
 ];
+
+/** DAT-5: shown on Today when the last backup is older than the reminder interval. */
+function BackupReminder() {
+  const { t } = useI18n();
+  const { backup } = useServices();
+  const status = useQuery(
+    ['settings'],
+    useCallback(() => backup.status(), [backup]),
+  );
+  if (status.status !== 'ready' || !status.data.due) return null;
+  return (
+    <div className="reminder" role="status">
+      <span>{status.data.lastBackupAt ? t('reminder.due') : t('reminder.never')}</span>
+      <Link href="/settings/backup">{t('reminder.action')}</Link>
+    </div>
+  );
+}
 
 function Placeholder({ title }: { title: MessageKey }) {
   const { t } = useI18n();
@@ -37,6 +57,7 @@ function Placeholder({ title }: { title: MessageKey }) {
           </Link>
         )}
       </header>
+      {title === 'nav.today' && <BackupReminder />}
       <p className="muted">{t('screen.comingSoon')}</p>
     </section>
   );
@@ -65,6 +86,9 @@ export function App() {
               <Placeholder title={tab.label} />
             </Route>
           ))}
+          <Route path="/settings/backup">
+            <Backup />
+          </Route>
           <Route path="/settings">
             <Settings />
           </Route>

@@ -48,13 +48,18 @@ export function TextField(props: {
   label: string;
   value: string;
   onChange: (value: string) => void;
-  type?: 'text' | 'month';
+  type?: 'text' | 'month' | 'password';
   inputMode?: 'decimal' | 'numeric';
+  /** Default 'off'. Passphrase fields use 'new-password' / 'current-password' so a password manager can help. */
+  autoComplete?: string;
+  /** A fixed id, when another part of the screen needs to focus this field */
+  id?: string;
   optionalLabel?: string;
   error?: string | undefined;
   children?: ReactNode;
 }) {
-  const id = useId();
+  const generatedId = useId();
+  const id = props.id ?? generatedId;
   const errorId = useId();
   return (
     <div className="field">
@@ -70,7 +75,7 @@ export function TextField(props: {
         onChange={(e) => props.onChange(e.target.value)}
         aria-invalid={props.error ? true : undefined}
         aria-describedby={props.error ? errorId : undefined}
-        autoComplete="off"
+        autoComplete={props.autoComplete ?? 'off'}
       />
       {props.children}
       {props.error && (

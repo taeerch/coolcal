@@ -2,14 +2,16 @@
 // Dexie runs on fake-indexeddb here; on the iPhone it runs on Safari's IndexedDB.
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { UnitOfWork } from '../../application/ports';
+import type { DataStore, UnitOfWork } from '../../application/ports';
+import { STORES, STORE_NAMES } from '../../domain/backup/backup';
 import type { GoalChange, Settings, UserProfile } from '../../domain/profile/profile';
 import type { Id } from '../../domain/shared/id';
 import type { Instant } from '../../domain/shared/instant';
 import type { DiaryDay } from '../../domain/shared/diaryDay';
 import { CoolcalDb } from './dexie/db';
 import { dexieUnitOfWork } from './dexie/unitOfWork';
-import { memoryUnitOfWork } from './memory/unitOfWork';
+import { dexieDataStore } from './dexie/dataStore';
+import { memoryStorage } from './memory/unitOfWork';
 
 const at = '2027-01-05T07:12:00.000Z' as Instant;
 const id = (n: number) => `0190a000-0000-7000-8000-${String(n).padStart(12, '0')}` as Id;
@@ -41,17 +43,19 @@ afterEach(async () => {
   dbs = [];
 });
 
-const adapters: [string, () => UnitOfWork][] = [
-  ['memory', () => memoryUnitOfWork()],
+type Storage = { uow: UnitOfWork; data: DataStore };
+const storages: [string, () => Storage][] = [
+  ['memory', () => memoryStorage()],
   [
     'dexie',
     () => {
       const db = new CoolcalDb(`test-${crypto.randomUUID()}`);
       dbs.push(db);
-      return dexieUnitOfWork(db);
+      return { uow: dexieUnitOfWork(db), data: dexieDataStore(db) };
     },
   ],
 ];
+const adapters = storages.map(([name, make]): [string, () => UnitOfWork] => [name, () => make().uow]);
 
 describe.each(adapters)('UnitOfWork contract: %s', (_name, make) => {
   it('starts empty', async () => {
@@ -117,7 +121,63 @@ describe.each(adapters)('UnitOfWork contract: %s', (_name, make) => {
   });
 });
 
+describe.each(storages)('DataStore contract: %s (DAT-1, DAT-2, DAT-4)', (_name, make) => {
+  const food = { id: id(20), name: 'synthetic food' };
+
+  it('dumpAll returns every store, with records where they were written', async () => {
+    const { uow, data } = make();
+    await uow.write(async (r) => {
+      await r.profile.put(profile);
+      await r.meta.put('userId', id(0));
+      await r.goals.add(goal(3, '2027-01-05'));
+    });
+    const dump = await data.dumpAll();
+    expect(Object.keys(dump).sort()).toEqual([...STORE_NAMES].sort());
+    expect(dump.profile).toEqual([profile]);
+    expect(dump.meta).toEqual([{ key: 'userId', value: id(0) }]);
+    expect(dump.goalChanges).toHaveLength(1);
+    expect(dump.foods).toEqual([]);
+  });
+
+  it('replaceAll removes what was there and writes the new records', async () => {
+    const { uow, data } = make();
+    await uow.write((r) => r.goals.add(goal(3, '2027-01-05')));
+    await data.replaceAll({ profile: [profile], settings: [settings], foods: [food] });
+    expect(await uow.read((r) => r.profile.get())).toEqual(profile);
+    expect(await uow.read((r) => r.goals.list())).toEqual([]);
+    expect((await data.dumpAll()).foods).toEqual([food]);
+  });
+
+  it('T7: a restore that fails part-way keeps the old data', async () => {
+    const { uow, data } = make();
+    await uow.write((r) => r.profile.put(profile));
+    const dup = goal(3, '2027-01-05');
+    await expect(data.replaceAll({ settings: [settings], goalChanges: [dup, dup] })).rejects.toThrow();
+    expect(await uow.read((r) => r.profile.get())).toEqual(profile);
+    expect(await uow.read((r) => r.settings.get())).toBeUndefined();
+  });
+
+  it('clearAll deletes everything', async () => {
+    const { uow, data } = make();
+    await uow.write(async (r) => {
+      await r.profile.put(profile);
+      await r.settings.put(settings);
+    });
+    await data.replaceAll({ ...(await data.dumpAll()), foods: [food] });
+    await data.clearAll();
+    const dump = await data.dumpAll();
+    expect(Object.values(dump).every((records) => records?.length === 0)).toBe(true);
+  });
+});
+
 describe('Dexie schema v1 (DATA_MODEL §5, DL-55)', () => {
+  it('every store has the primary key the backup format expects', async () => {
+    const db = new CoolcalDb(`test-${crypto.randomUUID()}`);
+    dbs.push(db);
+    await db.open();
+    expect(Object.fromEntries(db.tables.map((t) => [t.name, t.schema.primKey.keyPath]))).toEqual(STORES);
+  });
+
   it('creates every MVP store', async () => {
     const db = new CoolcalDb(`test-${crypto.randomUUID()}`);
     dbs.push(db);

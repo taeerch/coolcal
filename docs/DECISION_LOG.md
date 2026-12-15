@@ -62,13 +62,18 @@
 | [DL-50](#dl-50) | A nutrient that is absent from a record | Domain | Decided |
 | [DL-51](#dl-51) | "2 slices": keep the unit or convert to grams | Product / domain | Decided (owner) |
 | [DL-52](#dl-52) | Default amount when a range is checked | Product | Decided (owner) |
-| [DL-53](#dl-53) | All test files failed at once (Vitest module cache with coverage) | Tooling | Solved (root cause reproduced) |
+| [DL-53](#dl-53) | All test files failed at once (Vitest module cache with coverage) | Tooling | First cause solved; a second trigger is open |
 | [DL-54](#dl-54) | Small deviations: a sheet, or − / + on the row | UX | Decided (owner) |
 | [DL-55](#dl-55) | Database schema: all stores now, or one feature at a time | Data / storage | Decided |
 | [DL-56](#dl-56) | Testing use cases without a browser database | Testing / architecture | Decided |
 | [DL-57](#dl-57) | A flaky UI test: a real race, first misdiagnosed | Testing / i18n | Solved |
 | [DL-58](#dl-58) | Hebrew sentences with English units or numbers inside | i18n | Decided |
 | [DL-59](#dl-59) | First-load size doubled (70 → 130 KB) | Performance | Accepted |
+| [DL-60](#dl-60) | Plan files (PDF, page images) are not in the backup yet | Data / backup | Decided (temporary) |
+| [DL-61](#dl-61) | iPhone opens the share sheet only right after a tap | Platform / UX | Decided; iPhone check pending |
+| [DL-62](#dl-62) | A backup file is untrusted input | Security | Decided |
+| [DL-63](#dl-63) | What "delete all data" deletes | Data / privacy | Decided |
+| [DL-64](#dl-64) | Screenshots of an old version (a leftover test browser) | Tooling / process | Solved |
 
 ---
 
@@ -515,7 +520,13 @@
 - **Trade-off:** slightly slower re-runs on large suites. Revisit when Vitest fixes this.
 - **In one sentence:** "When every test fails in the same place before running, suspect the tool's cache, then prove it with a reproduction before changing the setup."
 - **Seen once more (2026-12-15):** after the fix, one `npm run check` run failed every test file before any test ran. The error text was not captured, and six later attempts of the same sequence passed. If it happens again: save the full log (`npm run check > check.log 2>&1`) before re-running.
-- **Status:** solved (2026-12-15); watching.
+- **A second trigger (2026-12-15, Phase 6 part 3):** the same error came back five times during one session, with the module cache off. What was observed:
+  - The error and its twin, `Vitest failed to find the current suite`, mean the test file got a *second copy* of Vitest's module, not the one the runner set up.
+  - The failing state lasted for several runs and then cleared, without any change to code or settings. The test environment (jsdom or node) and the worker pool (forks or threads) made no difference.
+  - Twice, it cleared right after a `vite preview` server, started in the background from the same shell, was stopped. With a fresh preview running the tests still passed, so the server alone is not the cause. This is a correlation, not a proven cause.
+  - Not seen in CI, which starts clean and runs no background servers.
+- **What to do for now:** do not run `vite preview` in the background while running tests. If every file fails at the first `describe`, run again and record whether a background server was running. Revisit with the next Vitest release, or report upstream with a reproduction.
+- **Status:** first cause solved (2026-12-15); second trigger **open**, watching.
 
 <a id="dl-54"></a>
 ## DL-54 Small deviations: a sheet, or − / + on the row
@@ -575,3 +586,56 @@
 - **Trade-off:** if the size approaches the budget, (c) is the first lever.
 - **In one sentence:** "The database and validation libraries cost 60 KB once, well within budget, and are cached after that."
 - **Status:** accepted (2026-12-15). **Links:** NFR-16, ARCHITECTURE §7.
+
+<a id="dl-60"></a>
+## DL-60 Plan files (PDF, page images) are not in the backup yet
+- **Problem:** the database has a `blobs` store for the dietitian's PDFs and page images (import, later). A JSON backup cannot hold binary files as they are.
+- **Options:** (a) put them in the JSON as base64 (a third larger, and the whole file must fit in memory); (b) a ZIP with the JSON plus the files (needs a ZIP library); (c) leave them out until the import feature exists.
+- **Decision:** (c). The backup format says `includesFiles: false`; restore clears the `blobs` store along with everything else. The choice between (a) and (b) is made with the import feature, when real file sizes are known.
+- **Why:** today the store is always empty, so there is nothing to lose, and the format already carries the flag the future version needs.
+- **Trade-off:** when import is built, the format version goes up and the restore code must handle both versions (the migration step exists for this).
+- **In one sentence:** "The backup covers every record; the plan's original PDF joins it when there is a PDF to back up."
+- **Status:** decided, temporary (2026-12-15). **Links:** DAT-1, DATA_MODEL §8, ADR 0008.
+
+<a id="dl-61"></a>
+## DL-61 iPhone opens the share sheet only right after a tap
+- **Problem:** Safari opens the share sheet (Save to Files, iCloud Drive, Mail) only as the direct result of a tap. Encrypting the backup first takes about a second (600,000 key-derivation rounds), so "tap → encrypt → share" may be refused.
+- **Options:** (a) one button, and hope the delay is short enough; (b) two steps: "prepare backup" (encrypts), then "save or share the file" (opens the sheet at once); (c) fewer rounds to make it faster.
+- **Decision:** (b). Where sharing files is not supported (most desktop browsers), the file is downloaded instead. The backup counts as saved (and the reminder resets) only when the sheet was not cancelled.
+- **Why:** it works whatever the phone's speed, and it does not weaken the encryption.
+- **Trade-off:** one extra tap. A download cannot tell whether the user really kept the file, so it counts as saved.
+- **In one sentence:** "The phone only shares a file right after a tap, so the app prepares the file first and shares it on the next tap."
+- **Status:** decided (2026-12-15); **to verify on the owner's iPhone** (share sheet, Save to Files, then restore from Files). **Links:** DAT-1, DAT-5, ADR 0008.
+
+<a id="dl-62"></a>
+## DL-62 A backup file is untrusted input
+- **Problem:** restore reads a file from outside the app (T7). A damaged or crafted file must not corrupt data, run code or freeze the phone.
+- **Decision:** checks in this order, and nothing is written until all pass and the user confirms:
+  1. Size limit before reading (about 100 MB).
+  2. The encryption settings are checked before any work: a file that demands, say, a billion key-derivation rounds is refused (accepted range 100,000 to 5,000,000).
+  3. AES-GCM checks integrity; the file's header (settings, salt, IV) is bound to the ciphertext, so changing any of it fails decryption.
+  4. Every record is validated: strict schemas for the stores that exist today (extra fields are refused); stores of features not built yet must at least carry their key.
+  5. Duplicate keys are refused; a newer format version asks to update the app.
+  6. The summary (date, version, record count) is shown and the user confirms (T18). Then everything is replaced in one transaction: on any failure the old data stays.
+- **Why:** each check is cheap, and together they make "restore" safe to try with any file.
+- **Trade-off:** AES-GCM cannot tell a wrong passphrase from a damaged file, so the message says "wrong passphrase, or the file is damaged".
+- **In one sentence:** "A backup file is treated like anything from the internet: checked completely, shown to the user, and only then written, all or nothing."
+- **Status:** decided (2026-12-15). **Links:** T7, T18, DAT-2, ADR 0008.
+
+<a id="dl-63"></a>
+## DL-63 What "delete all data" deletes
+- **Problem:** DAT-4 asks for "delete all data". Should it also remove the app itself (cached files) and the database structure?
+- **Options:** (a) empty every store in one transaction; (b) delete the whole database; (c) also clear the service worker cache.
+- **Decision:** (a). The app returns to onboarding at once. Saved backup files are outside the app and are not touched (the screen says so).
+- **Why:** (b) fails while the database is open in another tab and needs a reload; (c) removes the app, not data, and would break offline use until the next visit.
+- **Trade-off:** the empty database structure stays, which holds no personal data.
+- **In one sentence:** "Delete all empties every record on the device in one step, keeps the app working, and leaves backup files alone."
+- **Status:** decided (2026-12-15). **Links:** DAT-4, NFR-13.
+
+<a id="dl-64"></a>
+## DL-64 Screenshots of an old version (a leftover test browser)
+- **Problem:** while checking the new backup screen in a headless browser, the screen showed "page not found" although all tests passed. The page had loaded an old version of the app.
+- **Cause:** a browser started for earlier screenshots was still running on the same debugging port, so the script connected to it, with its old profile and cached app, instead of a fresh one.
+- **Decision:** stop the leftover test browsers (only the ones started for screenshots) before taking new ones, and check that the loaded script is the one just built.
+- **In one sentence:** "Before trusting a screenshot, check that it shows the version just built."
+- **Status:** solved (2026-12-15). Related: DL-53 (another leftover background process).

@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { isId, uuidV7Time } from '../../domain/shared/id';
-import { browserStoragePersistence, cryptoIdGenerator, systemClock } from './platform';
+import { browserFileSharing, browserStoragePersistence, cryptoIdGenerator, systemClock } from './platform';
 
 describe('platform adapters', () => {
   it('IDs are UUIDv7 with the current time', () => {
@@ -33,5 +33,36 @@ describe('platform adapters', () => {
     const p = browserStoragePersistence({} as StorageManager);
     expect(await p.status()).toEqual({ persisted: 'unsupported' });
     expect(await p.request()).toBe('unsupported');
+  });
+});
+
+describe('file sharing (DAT-1, DL-61)', () => {
+  const file = { name: 'coolcal-backup-2027-01-05.json', text: '{"synthetic":true}' };
+  const nav = (share: () => Promise<void>, canShare = true) =>
+    ({ canShare: () => canShare, share: vi.fn(share) }) as unknown as Navigator;
+
+  it('uses the share sheet when it can take files', async () => {
+    const n = nav(async () => {});
+    expect(await browserFileSharing(n).save(file)).toBe('shared');
+    const shared = (n.share as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as ShareData;
+    expect(shared.files?.[0]?.name).toBe(file.name);
+  });
+
+  it('closing the share sheet is reported as cancelled', async () => {
+    const n = nav(async () => {
+      throw new DOMException('closed', 'AbortError');
+    });
+    expect(await browserFileSharing(n).save(file)).toBe('cancelled');
+  });
+
+  it('falls back to a download where files cannot be shared', async () => {
+    const createObjectURL = vi.fn(() => 'blob:x');
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    expect(await browserFileSharing(nav(async () => {}, false)).save(file)).toBe('downloaded');
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(createObjectURL).toHaveBeenCalled();
+    click.mockRestore();
+    vi.unstubAllGlobals();
   });
 });

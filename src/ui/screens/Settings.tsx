@@ -172,6 +172,9 @@ function StorageSection({ status }: { status: StorageStatus | undefined }) {
         </button>
       )}
       <p className="hint">{t('storage.backupNote')}</p>
+      <Link href="/settings/backup" className="row-link">
+        {t('settings.backupLink')}
+      </Link>
     </div>
   );
 }

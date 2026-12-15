@@ -1,5 +1,5 @@
-/** Browser implementations of the platform ports: clock, IDs, persistent storage (ARCHITECTURE §4.3). */
-import type { Clock, IdGenerator, StoragePersistence } from '../../application/ports';
+/** Browser implementations of the platform ports: clock, IDs, persistent storage, files (ARCHITECTURE §4.3). */
+import type { Clock, FileSharing, IdGenerator, StoragePersistence } from '../../application/ports';
 import { formatUuidV7 } from '../../domain/shared/id';
 
 export const systemClock: Clock = {
@@ -29,6 +29,36 @@ export function browserStoragePersistence(storage: StorageManager | undefined = 
     async request() {
       if (!storage?.persist) return 'unsupported';
       return storage.persist();
+    },
+  };
+}
+
+/**
+ * The share sheet where it can take files (iPhone: Save to Files, iCloud Drive, Mail), otherwise a download.
+ * The File is built before any await so the share call stays inside the tap that started it (DL-61).
+ */
+export function browserFileSharing(nav: Navigator = navigator, doc: Document = document): FileSharing {
+  return {
+    async save({ name, text }) {
+      const file = new File([text], name, { type: 'application/json' });
+      if (nav.canShare?.({ files: [file] })) {
+        try {
+          await nav.share({ files: [file] });
+          return 'shared';
+        } catch (e) {
+          if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled';
+          // Anything else (for example the tap expired): fall back to a download below.
+        }
+      }
+      const url = URL.createObjectURL(file);
+      const a = doc.createElement('a');
+      a.href = url;
+      a.download = name;
+      doc.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      return 'downloaded';
     },
   };
 }

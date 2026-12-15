@@ -5,6 +5,9 @@
 import type { Id } from '../../domain/shared/id';
 import type { GoalChange, Settings, UserProfile } from '../../domain/profile/profile';
 import type { Measurement } from '../../domain/body/measurement';
+import type { StoreDump } from '../../domain/backup/backup';
+import type { EncryptedEnvelope } from '../../domain/backup/envelope';
+import type { Result } from '../../domain/shared/result';
 
 export interface Clock {
   now(): Date;
@@ -70,4 +73,31 @@ export interface Repositories {
 export interface UnitOfWork {
   read<T>(work: (repos: Repositories) => Promise<T>): Promise<T>;
   write<T>(work: (repos: Repositories) => Promise<T>): Promise<T>;
+}
+
+/** Whole-database operations for backup, restore and "delete all" (DAT-1, DAT-2, DAT-4). Each is one transaction. */
+export interface DataStore {
+  dumpAll(): Promise<StoreDump>;
+  /** Clears every store, then writes `stores`. All or nothing (T7). */
+  replaceAll(stores: StoreDump): Promise<void>;
+  clearAll(): Promise<void>;
+}
+
+/** Passphrase encryption of a backup (ADR 0008). */
+export interface BackupCrypto {
+  encrypt(plaintext: Uint8Array<ArrayBuffer>, passphrase: string): Promise<EncryptedEnvelope>;
+  decrypt(
+    envelope: EncryptedEnvelope,
+    passphrase: string,
+  ): Promise<Result<Uint8Array<ArrayBuffer>, 'wrongPassphraseOrDamaged'>>;
+}
+
+/**
+ * Hands a file to the user: the iOS share sheet (Files, iCloud Drive, Mail), or a download where sharing
+ * files is not supported. Safari opens the share sheet only right after a tap, so call it first thing in
+ * a tap handler, with the file already prepared (DL-61).
+ */
+export interface FileSharing {
+  /** 'cancelled' = the user closed the share sheet without saving */
+  save(file: { readonly name: string; readonly text: string }): Promise<'shared' | 'downloaded' | 'cancelled'>;
 }

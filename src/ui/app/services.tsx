@@ -4,10 +4,12 @@
  */
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { ChangeBus, ChangeTopic } from '../../application/changes';
+import type { BackupUseCases } from '../../application/usecases/backup';
 import type { ProfileUseCases } from '../../application/usecases/profile';
 
 export interface AppServices {
   readonly profile: ProfileUseCases;
+  readonly backup: BackupUseCases;
   readonly bus: ChangeBus;
 }
 

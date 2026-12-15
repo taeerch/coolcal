@@ -4,6 +4,8 @@ import { Router } from 'wouter';
 import { memoryLocation } from 'wouter/memory-location';
 import { App } from './App';
 import { I18nProvider } from '../i18n/I18nProvider';
+import { ChangeBus } from '../../application/changes';
+import { ServicesProvider, type AppServices } from './services';
 
 vi.mock('virtual:pwa-register/react', () => ({
   useRegisterSW: () => ({
@@ -17,12 +19,16 @@ afterEach(cleanup);
 
 function renderAt(path: string, locale: 'he' | 'en' = 'he') {
   const { hook } = memoryLocation({ path });
+  // Only what the shell itself reads: the backup reminder on Today.
+  const services = { bus: new ChangeBus(), backup: { status: async () => ({ due: false }) } } as unknown as AppServices;
   return render(
-    <I18nProvider locale={locale}>
-      <Router hook={hook}>
-        <App />
-      </Router>
-    </I18nProvider>,
+    <ServicesProvider services={services}>
+      <I18nProvider locale={locale}>
+        <Router hook={hook}>
+          <App />
+        </Router>
+      </I18nProvider>
+    </ServicesProvider>,
   );
 }
 

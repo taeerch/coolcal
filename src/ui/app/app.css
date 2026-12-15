@@ -98,10 +98,14 @@ a {
   min-block-size: 44px;
   color: var(--ink);
 }
-.back {
+.back,
+.row-link {
   display: inline-flex;
   align-items: center;
   min-block-size: 44px;
+}
+.row-link {
+  font-weight: 600;
 }
 .form {
   display: flex;
@@ -136,6 +140,7 @@ a {
 }
 .field input[type='text'],
 .field input[type='month'],
+.field input[type='password'],
 .field select {
   min-block-size: 48px;
   padding-inline: 12px;
@@ -213,4 +218,75 @@ button.secondary {
 }
 button:disabled {
   opacity: 0.6;
+}
+button.danger {
+  min-block-size: 48px;
+  padding-inline: 20px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--danger);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  align-self: flex-start;
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.panel h2 {
+  margin: 0;
+}
+.panel p {
+  margin: 0;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 44px;
+}
+.check input {
+  inline-size: 22px;
+  block-size: 22px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.warning {
+  padding: 10px 12px;
+  border-inline-start: 4px solid var(--danger);
+  border-radius: 8px;
+  background: #fbebe6;
+  color: #6b220f;
+}
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.reminder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block-end: 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fcefd2;
+  color: #5a3a00;
+}
+.reminder a {
+  font-weight: 700;
+  color: #5a3a00;
 }

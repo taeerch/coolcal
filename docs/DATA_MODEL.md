@@ -237,15 +237,17 @@ Queries never scan whole stores on the Today screen: everything is keyed by `dia
   "dbSchemaVersion": 1,
   "exportedAt": "2027-01-05T07:12:00.000Z",
   "appVersion": "0.1.0",
-  "includesFiles": true,
-  "stores": { "foods": [ … ], "diaryEntries": [ … ], … }   // every store, records as stored
+  "includesFiles": false,       // plan PDFs and page images (`blobs`) are not included yet (DL-60)
+  "stores": { "foods": [ … ], "diaryEntries": [ … ], … }   // every store except blobs, records as stored
 }
 // encrypted envelope (the file actually saved)
 { "format": "coolcal-backup-encrypted", "kdf": { "name": "PBKDF2", "hash": "SHA-256", "iterations": 600000, "salt": "<b64>" },
   "cipher": { "name": "AES-GCM", "iv": "<b64>" }, "ciphertext": "<b64>" }
 ```
 
-Restore = decrypt → Zod-validate → migrate → replace everything in **one** transaction (T7). The same versioned document is the planned contract for a future server (CON-8).
+The envelope header (format, KDF settings, salt, IV) is passed to AES-GCM as additional authenticated data, so changing it makes decryption fail. A file that declares fewer than 100,000 or more than 5,000,000 iterations is refused before any work (T7).
+
+Restore = size check → decrypt → Zod-validate (strict for existing record types) → migrate → show date and record count → user confirms → replace everything in **one** transaction (T7, T18, DL-62). The same versioned document is the planned contract for a future server (CON-8).
 
 ---
 
