@@ -17,13 +17,18 @@ import {
   additions,
   substitutions,
 } from '../../domain/diary/diary';
-import { roundNutrient, sumNutrients } from '../../domain/nutrition/nutrients';
+import { roundNutrient } from '../../domain/nutrition/nutrients';
 import type { Component, Meal, PlanOption } from '../../domain/plan/plan';
 import { addDays, type DiaryDay } from '../../domain/shared/diaryDay';
 import { hasStepper, replacesCheckbox } from '../../domain/units/stepper';
 import { useQuery, useServices } from '../app/services';
+import { MacroCard } from './MacroCard';
 import { WaterCard } from './WaterCard';
-import { AddFoodButton, OutsideRow, SnacksCard } from './OutsidePlan';
+import { AddFoodButton, AlternativeStep, OutsideRow, SnacksCard } from './OutsidePlan';
+import type { FoodView } from '../../application/usecases/foods';
+import { searchWords } from '../../domain/food/reference';
+import type { Id } from '../../domain/shared/id';
+import { FoodSearch } from '../food/FoodSearch';
 import { useI18n } from '../i18n/I18nProvider';
 import type { MessageKey } from '../i18n/messages';
 import { formatAmount, formatOption, formatPart, formatQuantity } from '../plan/format';
@@ -120,6 +125,7 @@ export function Today() {
       )}
       {view.status === 'loading' && <p className="muted">{t('loading')}</p>}
       {view.status === 'error' && <p role="alert">{t('error.generic')}</p>}
+      {data && <MacroCard view={data} />}
       {data && <WaterCard day={data.day} />}
       {data && <DayBody view={data} />}
       {data && <SnacksCard day={data.day} entries={data.entries} />}
@@ -164,7 +170,6 @@ function DayBody({ view }: { view: DayView }) {
       ) : (
         <div className="day-summary" role="status">
           <strong>{t('today.progress', { done, total: meals.length })}</strong>
-          <DayTotals entries={view.entries} />
         </div>
       )}
       {meals.map((meal, i) => (
@@ -234,64 +239,73 @@ function MealCard({ meal, state, view }: { meal: Meal; state: MealState; view: D
 }
 
 /**
- * Every item is one row with a picker, the same for all (owner, DL-91, DL-92): the option chosen last comes
- * first, and the list holds the plan's options and the user's alternatives alike. Once something is logged, the
- * logged rows are shown; "swap or add" opens the full list for a swap or an extra (DL-81).
+ * Every item is one row (owner, DL-91, DL-92, DL-94): the option chosen last, or what is logged. An item with more
+ * than one option has "options (n)", which opens its list, the same for every item: the options alike, and a
+ * search that shows the item's matching options first, then the user's foods, then the national database; a new
+ * food there becomes a new alternative. In the list, a tap chooses (or swaps what is logged); "+ also" logs one
+ * more option (an extra past the portion, DL-81). An item with one option has no list, only "+ new alternative".
  */
 function ComponentRows({ meal, component, view }: { meal: Meal; component: Component; view: DayView }) {
-  const { t, num } = useI18n();
+  const { t } = useI18n();
+  const { diary } = useServices();
   // Once the item's portion is logged, its other options are greyed: still there for an extra (owner, DL-81).
   const use = componentUse(component, mealEntries(view.entries, meal.key));
   const instead = substitutions(view.entries, meal.key, component.key);
-  const [expanded, setExpanded] = useState(false);
+  const [open, setOpen] = useState(false);
   const remembered = view.lastChoices.get(`${meal.key}/${component.key}`);
   const [picked, setPicked] = useState<string | undefined>(undefined);
   const several = component.options.length > 1;
   const logged = component.options.filter((o) => optionEntries(view.entries, component.key, o.key).length > 0);
-  const nothing = logged.length === 0 && instead.length === 0;
   const selected =
     component.options.find((o) => o.key === picked) ??
     component.options.find((o) => o.key === remembered) ??
     component.options.find((o) => o.key === component.defaultOptionKey) ??
     component.options[0];
+  const shown = logged.length > 0 ? logged : instead.length > 0 || !selected ? [] : [selected];
+  const refOf = (o: PlanOption): OptionRef => ({ mealKey: meal.key, componentKey: component.key, optionKey: o.key });
 
-  const row = (option: PlanOption, pick?: ReactNode) => (
-    <OptionRow
-      option={option}
-      view={view}
-      done={use.full}
-      extra={use.extra.has(option.key)}
-      refTo={{ mealKey: meal.key, componentKey: component.key, optionKey: option.key }}
-      {...(pick !== undefined && { picker: pick })}
-    />
-  );
-
-  let rows: ReactNode;
-  if (expanded) {
-    rows = component.options.map((option, i) => (
-      <div key={option.key}>
-        {i > 0 && <p className="or-line">{t('plan.or')}</p>}
-        {row(option)}
-      </div>
-    ));
-  } else if (nothing && selected) {
-    rows = row(
-      selected,
-      <OptionPicker
-        label={component.label ?? formatOption(selected, t, num)}
-        options={component.options}
-        value={selected.key}
-        onChange={setPicked}
-      />,
-    );
-  } else {
-    rows = logged.map((option) => <div key={option.key}>{row(option)}</div>);
-  }
+  const choose = async (o: PlanOption, also: boolean) => {
+    if (also) await diary.toggleOption(view.day, refOf(o));
+    else if (logged[0]) await diary.swapOption(view.day, logged[0].key, refOf(o));
+    else setPicked(o.key);
+    setOpen(false);
+  };
 
   return (
     <div className="check-item">
       {component.label && <p className="item-label">{component.label}</p>}
-      {rows}
+      {shown.map((option, i) => (
+        <div key={option.key}>
+          <OptionRow
+            option={option}
+            view={view}
+            done={use.full}
+            extra={use.extra.has(option.key)}
+            refTo={refOf(option)}
+            {...(i === 0 &&
+              several && {
+                picker: (
+                  <button type="button" className="option-picker" aria-expanded={open} onClick={() => setOpen(!open)}>
+                    {t('today.pick.chip', { n: component.options.length })}
+                  </button>
+                ),
+              })}
+          />
+        </div>
+      ))}
+      {open && (
+        <ItemList
+          view={view}
+          meal={meal}
+          component={component}
+          current={shown[0]?.key}
+          logged={logged.map((o) => o.key)}
+          allowOnce={!use.full}
+          onChoose={(o, also) => void choose(o, also)}
+          onAlternative={setPicked}
+          onClose={() => setOpen(false)}
+        />
+      )}
       {instead.length > 0 && (
         <ul className="plain-list">
           {instead.map((e) => (
@@ -299,50 +313,118 @@ function ComponentRows({ meal, component, view }: { meal: Meal; component: Compo
           ))}
         </ul>
       )}
-      <div className="item-links">
-        {several && (expanded || !nothing) && (
-          <button type="button" className="link-button small-print" onClick={() => setExpanded(!expanded)}>
-            {expanded ? t('today.pick.collapse') : t('today.pick.expand')}
-          </button>
-        )}
-        {!use.full && (
-          <AddFoodButton
-            day={view.day}
-            target={{ kind: 'instead', mealKey: meal.key, componentKey: component.key }}
-            label={t('today.add.insteadButton')}
-            className="link-button small-print"
-            onAlternative={setPicked}
-          />
-        )}
-      </div>
+      {!several && !use.full && (
+        <AddFoodButton
+          day={view.day}
+          target={{ kind: 'instead', mealKey: meal.key, componentKey: component.key }}
+          label={t('today.add.insteadButton')}
+          className="link-button small-print"
+          onAlternative={setPicked}
+        />
+      )}
     </div>
   );
 }
 
-/** The list of an item's options: the plan's, then the user's own, marked (DL-91). */
-function OptionPicker(props: {
-  label: string;
-  options: readonly PlanOption[];
-  value: string;
-  onChange: (key: string) => void;
+/** Whether every word typed starts a word of the text, as the food search matches (DL-86). */
+const matches = (text: string, query: string) => {
+  const words = searchWords(text);
+  return searchWords(query).every((q) => words.some((w) => w.startsWith(q)));
+};
+
+/** An item's list (DL-94): its options alike, then a search for a new alternative. */
+function ItemList(props: {
+  view: DayView;
+  meal: Meal;
+  component: Component;
+  current: string | undefined;
+  logged: readonly string[];
+  allowOnce: boolean;
+  onChoose: (option: PlanOption, also: boolean) => void;
+  onAlternative: (optionKey: string) => void;
+  onClose: () => void;
 }) {
   const { t, num } = useI18n();
+  const { foods } = useServices();
+  const { meal, component } = props;
+  const [chosen, setChosen] = useState<FoodView | null>(null);
+  const label =
+    component.label ?? formatOption(component.options[0] ?? { key: '', parts: [], constraints: [] }, t, num);
+
+  const choose = async (id: Id) => {
+    const view = (await foods.list()).find((v) => v.food.id === id);
+    if (view) setChosen(view);
+  };
+
   return (
-    // The option's text stays whole in the row; this chip opens the phone's own list over it.
-    <span className="option-picker">
-      <span aria-hidden="true">{t('today.pick.chip', { n: props.options.length })}</span>
-      <select
-        aria-label={t('today.pick.label', { item: props.label })}
-        value={props.value}
-        onChange={(e) => props.onChange(e.target.value)}
-      >
-        {props.options.map((o) => (
-          <option key={o.key} value={o.key}>
-            {formatOption(o, t, num)}
-          </option>
-        ))}
-      </select>
-    </span>
+    <div className="item-list" role="group" aria-label={t('today.pick.label', { item: label })}>
+      {chosen ? (
+        <>
+          <p className="list-heading">{t('today.add.instead')}</p>
+          <AlternativeStep
+            day={props.view.day}
+            target={{ kind: 'instead', mealKey: meal.key, componentKey: component.key }}
+            chosen={chosen}
+            allowOnce={props.allowOnce}
+            onAlternative={props.onAlternative}
+            onBack={() => setChosen(null)}
+            onDone={props.onClose}
+          />
+        </>
+      ) : (
+        <>
+          <FoodSearch
+            initial=""
+            onlyTyped
+            label={t('today.pick.search')}
+            onChoose={(id) => void choose(id)}
+            before={(query) => {
+              const list = component.options.filter((o) => matches(formatOption(o, t, num), query));
+              return (
+                <>
+                  {query.trim() !== '' && <p className="list-heading">{t('today.pick.inItem')}</p>}
+                  <ul className="pick-list">
+                    {list.map((o) => {
+                      const text = formatOption(o, t, num);
+                      const isLogged = props.logged.includes(o.key);
+                      return (
+                        <li key={o.key}>
+                          <button
+                            type="button"
+                            aria-pressed={o.key === props.current}
+                            onClick={() => props.onChoose(o, false)}
+                          >
+                            <span aria-hidden="true">{o.key === props.current ? '✓' : ''}</span>
+                            <span>{text}</span>
+                          </button>
+                          {props.logged.length > 0 && !isLogged && (
+                            <button
+                              type="button"
+                              className="link-button small-print"
+                              aria-label={t('today.pick.alsoNamed', { food: text })}
+                              onClick={() => props.onChoose(o, true)}
+                            >
+                              {t('today.pick.also')}
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {list.length === 0 && <p className="muted">{t('today.pick.noneInItem')}</p>}
+                  {query.trim() !== '' && <p className="hint">{t('today.pick.newHint')}</p>}
+                </>
+              );
+            }}
+          />
+          <div className="actions">
+            <button type="button" className="secondary small" onClick={props.onClose}>
+              {t('today.pick.close')}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -444,25 +526,6 @@ function OptionRow(props: {
       {kcal !== undefined && <span className="muted planned">{t('today.rowKcal', { kcal: num(kcal) })}</span>}
       {props.extra && <span className="extra-note planned">{t('today.extra')}</span>}
     </div>
-  );
-}
-
-/** The day's calories and protein from the logged items that have values (owner, DL-82); "at least" if some lack them (NUT-6). */
-function DayTotals({ entries }: { entries: DayView['entries'] }) {
-  const { t, num } = useI18n();
-  const eaten = entries.filter((e) => e.kind !== 'eatenOut');
-  const totals = sumNutrients(eaten.map((e) => e.nutrients));
-  const known = eaten.some((e) => typeof e.nutrients.energyKcal === 'number');
-  if (!known) return <span className="muted">{t('today.nutrientsLater')}</span>;
-  const values = {
-    kcal: num(roundNutrient('energyKcal', totals.energyKcal.value)),
-    protein: num(roundNutrient('protein', totals.protein.value)),
-  };
-  return (
-    <span>
-      {t(totals.energyKcal.incomplete ? 'today.totalsAtLeast' : 'today.totals', values)}
-      {totals.energyKcal.incomplete && <span className="muted"> {t('today.totalsIncomplete')}</span>}
-    </span>
   );
 }
 

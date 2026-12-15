@@ -246,16 +246,22 @@ export function finalizeProblems(version: Pick<PlanVersion, 'dayTemplates' | 'ta
     if (version.dayTemplates.length > 0 && n === 0) add('weekdayNotCovered', `weekday:${d}`);
     if (n > 1) add('weekdayTwice', `weekday:${d}`);
   }
-  for (const [nutrient, t] of Object.entries(version.targets)) {
+  for (const nutrient of badTargets(version.targets)) add('badTarget', nutrient);
+  return problems;
+}
+
+/** The nutrients whose target is not valid: a number that is negative or not finite, or a range upside down. */
+export function badTargets(targets: TargetSet): TargetNutrient[] {
+  const bad: TargetNutrient[] = [];
+  for (const [nutrient, t] of Object.entries(targets) as [TargetNutrient, NutrientTarget | undefined][]) {
     const values = [t?.ideal, t?.min, t?.max].filter((v): v is number => v !== undefined);
     if (
       values.some((v) => !(Number.isFinite(v) && v >= 0)) ||
       (t?.min !== undefined && t.max !== undefined && t.min > t.max)
-    ) {
-      add('badTarget', nutrient);
-    }
+    )
+      bad.push(nutrient);
   }
-  return problems;
+  return bad;
 }
 
 /**

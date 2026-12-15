@@ -222,6 +222,22 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
     },
 
     /**
+     * A swap from the item's list (owner, DL-94): the option logged as `fromKey` is removed and `ref` is logged at
+     * the plan's amount, in one step.
+     */
+    async swapOption(day: DiaryDay, fromKey: string, ref: OptionRef): Promise<Result<void, DiaryProblem>> {
+      return write(async (r) => {
+        const found = await locate(r, day, ref.mealKey, ref);
+        if (!found.ok) return found;
+        const entries = await r.diary.listEntries(day);
+        if (optionEntries(entries, ref.componentKey, ref.optionKey).length > 0) return ok(undefined);
+        await remove(r, optionEntries(entries, ref.componentKey, fromKey));
+        await logOption(r, day, found.value as Required<Found>);
+        return ok(undefined);
+      });
+    },
+
+    /**
      * − / + on a single-part option with an amount (CHK-2, CHK-15): steps the logged amount in the plan's
      * unit; the first + logs the default; reaching 0 removes the entry.
      */

@@ -167,21 +167,25 @@ async function renderToday(withPlan = true, fishLabel = false) {
 
 const meal = (name: string) => screen.getByRole('region', { name }) as HTMLElement;
 const box = (name: string | RegExp) => screen.getByRole('checkbox', { name });
-/** The picker of the item that has this option (DL-91). */
-const pickerWith = (mealName: string, option: string) => {
-  const selects = within(meal(mealName)).getAllByRole('combobox', { name: /בחירת אפשרות/ }) as HTMLSelectElement[];
-  const select = selects.find((x) => [...x.options].some((o) => o.textContent?.startsWith(option)));
-  if (!select) throw new Error(`no picker with ${option}`);
-  return select;
+/** Opens the list of the meal's item that has more than one option (DL-94; one such item per meal here). */
+const openList = (mealName: string) => {
+  fireEvent.click(within(meal(mealName)).getByRole('button', { name: /^אפשרויות/ }));
+  return within(meal(mealName)).getByRole('group', { name: /בחירת אפשרות/ }) as HTMLElement;
 };
-/** Chooses an option in its item's picker (DL-91). */
-const pick = (mealName: string, option: string) => {
-  const select = pickerWith(mealName, option);
-  const value = [...select.options].find((o) => o.textContent?.startsWith(option))?.value;
-  fireEvent.change(select, { target: { value } });
+/** Chooses an option in its item's list (DL-94). */
+const pick = (mealName: string, option: string) =>
+  fireEvent.click(within(openList(mealName)).getByRole('button', { name: new RegExp(`^${option}`) }));
+/** The options of an open list, as shown. */
+const listed = (list: HTMLElement) =>
+  [...list.querySelectorAll('.pick-list li > button:first-child')].map((b) => b.textContent?.replace('✓', ''));
+/** A row of the macro card, without the isolate marks. */
+const macro = (name: string) => {
+  const row = [...document.querySelectorAll('.macro-row')].find(
+    (r) => r.querySelector('.macro-name')?.textContent === name,
+  );
+  const plain = (sel: string) => row?.querySelector(sel)?.textContent?.replace(/[\u2068\u2069]/g, '');
+  return { value: plain('.macro-value'), foot: plain('.macro-foot') };
 };
-const showAll = (mealName: string) =>
-  fireEvent.click(within(meal(mealName)).getByRole('button', { name: 'החלפה או תוספת' }));
 
 describe('Today checklist', () => {
   it('CHK-1/CHK-2: lists today’s meals; one tap checks, a second tap unchecks; a used-up item greys (DL-81)', async () => {
@@ -189,38 +193,37 @@ describe('Today checklist', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'היום' })).toBeTruthy();
     expect(screen.getByText('סומנו ⁨0⁩ מתוך ⁨2⁩ ארוחות')).toBeTruthy();
 
-    // DL-91, DL-92: every item is one row with a picker, the same for all; its first option to start with.
+    // DL-91, DL-94: every item is one row; one with several options has its list, an item with one has none.
     expect(screen.queryByRole('checkbox', { name: 'קרקרים' })).toBeNull();
-    const pickers = within(meal('ארוחת בוקר')).getAllByRole('combobox') as HTMLSelectElement[];
-    expect(pickers.map((p) => [...p.options].map((o) => o.textContent))).toEqual([
-      ['2 פרוסות לחם מלא', 'קרקרים'],
-      ['ירקות (חופשי)'],
-    ]);
-    expect(within(meal('ארוחת בוקר')).getAllByText('אפשרויות (⁨2⁩) ▾')).toHaveLength(1);
+    expect(within(meal('ארוחת בוקר')).getAllByRole('button', { name: /^אפשרויות/ })).toHaveLength(1);
+    expect(within(meal('ארוחת בוקר')).getByRole('button', { name: '+ חלופה חדשה' })).toBeTruthy(); // vegetables
+    expect(listed(openList('ארוחת בוקר'))).toEqual(['2 פרוסות לחם מלא', 'קרקרים']);
+    fireEvent.click(within(meal('ארוחת בוקר')).getByRole('button', { name: 'סגירה' }));
     fireEvent.click(box('2 פרוסות לחם מלא'));
     await waitFor(() => expect(box('2 פרוסות לחם מלא').getAttribute('aria-checked')).toBe('true'));
     expect(within(meal('ארוחת בוקר')).getByText('חלקי')).toBeTruthy();
-    expect(within(meal('ארוחת בוקר')).getAllByRole('combobox')).toHaveLength(1); // only the vegetables'
 
-    // DL-81: the item's portion is ticked; its other option is greyed, and a tap on it is an extra.
-    showAll('ארוחת בוקר');
+    // DL-81: the item's portion is ticked; "+ also" in its list logs another option as an extra.
+    fireEvent.click(within(openList('ארוחת בוקר')).getByRole('button', { name: 'גם ⁨קרקרים⁩' }));
     const crackersRow = () => box('קרקרים').closest('.check-row') as HTMLElement;
-    expect(crackersRow().classList.contains('used-up')).toBe(true);
-    fireEvent.click(box('קרקרים'));
     await waitFor(() => expect(box('קרקרים').getAttribute('aria-checked')).toBe('true'));
     expect(box('2 פרוסות לחם מלא').getAttribute('aria-checked')).toBe('true');
     expect(within(crackersRow()).getByText('מעבר לתפריט: המנה של הפריט הזה כבר סומנה')).toBeTruthy();
-    // A swap: untick the first; the other is then the portion.
+    // Untick the first: the other is then the portion, and the only row.
     fireEvent.click(box('2 פרוסות לחם מלא'));
-    await waitFor(() => expect(box('2 פרוסות לחם מלא').getAttribute('aria-checked')).toBe('false'));
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: '2 פרוסות לחם מלא' })).toBeNull());
     expect(within(crackersRow()).queryByText(/מעבר לתפריט/)).toBeNull();
 
     fireEvent.click(box('ירקות (חופשי)'));
     await waitFor(() => expect(within(meal('ארוחת בוקר')).getByText('הושלם ✓')).toBeTruthy());
     expect(screen.getByText('סומנו ⁨1⁩ מתוך ⁨2⁩ ארוחות')).toBeTruthy();
 
-    fireEvent.click(box('קרקרים'));
-    await waitFor(() => expect(box('קרקרים').getAttribute('aria-checked')).toBe('false'));
+    // A tap in the list swaps what is logged (DL-94).
+    pick('ארוחת בוקר', '2 פרוסות');
+    await waitFor(() => expect(box('2 פרוסות לחם מלא').getAttribute('aria-checked')).toBe('true'));
+    expect(screen.queryByRole('checkbox', { name: 'קרקרים' })).toBeNull();
+    fireEvent.click(box('2 פרוסות לחם מלא'));
+    await waitFor(() => expect(box('2 פרוסות לחם מלא').getAttribute('aria-checked')).toBe('false'));
   });
 
   it('CHK-15: − / + in the plan’s unit; a range has no checkbox and starts at its lower number', async () => {
@@ -242,8 +245,9 @@ describe('Today checklist', () => {
 
     // An exact amount: + on an unlogged row logs the amount plus one step. The rice stays the item's
     // portion, and the fish is on top of it (DL-81).
-    showAll('ארוחת צהריים');
     const reds = () => [...lunch.querySelectorAll('.deviation')].map((e) => e.textContent);
+    fireEvent.click(within(openList('ארוחת צהריים')).getByRole('button', { name: 'גם ⁨150 גרם דג⁩' }));
+    await waitFor(() => expect(box('150 גרם דג').getAttribute('aria-checked')).toBe('true'));
     fireEvent.click(within(lunch).getByRole('button', { name: 'יותר ⁨דג⁩' }));
     await waitFor(() => expect(reds()).toEqual(['5 כפות', '160 גרם']));
     expect(within(lunch).getByText('בתפריט: ⁨150 גרם⁩')).toBeTruthy();
@@ -314,14 +318,15 @@ describe('Today checklist', () => {
 
   it('DL-82: items with label values add up to the day’s calories and protein; others make it "at least"', async () => {
     await renderToday(true, true);
-    expect(screen.getByText(/קלוריות יופיעו לפריטים שמקושרים למזון/)).toBeTruthy();
+    expect(macro('קלוריות').value).toBe('0');
     const lunch = meal('ארוחת צהריים');
     pick('ארוחת צהריים', '150 גרם דג');
     fireEvent.click(box('150 גרם דג'));
-    expect(await screen.findByText('עד עכשיו: ⁨180⁩ קלוריות · ⁨30⁩ גרם חלבון')).toBeTruthy();
+    await waitFor(() => expect(macro('קלוריות').value).toBe('180'));
+    expect(macro('חלבון').value).toBe('30 גרם');
     expect(within(lunch).getByText('⁨180⁩ קלוריות')).toBeTruthy();
     fireEvent.click(box('2 פרוסות לחם מלא'));
-    expect(await screen.findByText('עד עכשיו: לפחות ⁨180⁩ קלוריות · ⁨30⁩ גרם חלבון')).toBeTruthy();
+    await waitFor(() => expect(macro('קלוריות').value).toBe('לפחות 180'));
     expect(screen.getByText('(לחלק מהפריטים עוד אין ערכים)')).toBeTruthy();
   });
 });
@@ -384,9 +389,15 @@ describe('foods outside the plan on Today (CHK-4, CHK-5, DL-90)', () => {
   it('CHK-4: "just this once" on an item: search, amount, calories; the item counts as done', async () => {
     const { diary, plans } = await renderToday();
     const lunch = () => meal('ארוחת צהריים');
-    fireEvent.click(within(lunch()).getByRole('button', { name: '+ חלופה חדשה' }));
-    const panel = () => within(lunch()).getByRole('group', { name: 'חלופה חדשה לחלק הזה' });
-    fireEvent.change(within(panel()).getByLabelText('חיפוש מזון'), { target: { value: 'אורז מבושל' } });
+    openList('ארוחת צהריים');
+    const panel = () => within(lunch()).getByRole('group', { name: /בחירת אפשרות/ });
+    // DL-94: the list's search shows the item's own options first, then foods to add as an alternative.
+    fireEvent.change(within(panel()).getByLabelText('חיפוש, או חלופה חדשה מהמאגר'), { target: { value: 'דג' } });
+    expect(listed(panel())).toEqual(['150 גרם דג']);
+    fireEvent.change(within(panel()).getByLabelText('חיפוש, או חלופה חדשה מהמאגר'), {
+      target: { value: 'אורז מבושל' },
+    });
+    expect(within(panel()).getByText('אין אפשרות כזו בחלק הזה.')).toBeTruthy();
     fireEvent.click(await within(panel()).findByRole('button', { name: /^אורז לבן, מבושל/ }));
     // No option of the item has calories: the amount is typed by hand (DL-91), starting at a known unit.
     expect(((await within(panel()).findByLabelText('כמות')) as HTMLInputElement).value).toBe('1 כוס');
@@ -399,7 +410,7 @@ describe('foods outside the plan on Today (CHK-4, CHK-5, DL-90)', () => {
 
     expect(await within(lunch()).findByText(/במקום: אורז לבן, מבושל · 200 גרם/)).toBeTruthy();
     expect(within(lunch()).getByText('· ⁨260⁩ קלוריות')).toBeTruthy();
-    expect(within(lunch()).queryByRole('button', { name: '+ חלופה חדשה' })).toBeNull(); // the item is done
+    expect(within(lunch()).queryByRole('button', { name: /^אפשרויות/ })).toBeNull(); // the item is done
     expect(within(lunch()).getByText('הושלם ✓')).toBeTruthy();
     expect((await diary.day()).entries[0]?.kind).toBe('substitution');
     expect((await plans.forDay())?.version.number).toBe(1); // the menu is unchanged
@@ -408,9 +419,11 @@ describe('foods outside the plan on Today (CHK-4, CHK-5, DL-90)', () => {
   it('DL-91/DL-92: an alternative matches the item by its kind, keeps a short name, and lists like the others', async () => {
     const { diary, plans } = await renderToday(true, true);
     const lunch = () => meal('ארוחת צהריים');
-    fireEvent.click(within(lunch()).getByRole('button', { name: '+ חלופה חדשה' }));
-    const panel = () => within(lunch()).getByRole('group', { name: 'חלופה חדשה לחלק הזה' });
-    fireEvent.change(within(panel()).getByLabelText('חיפוש מזון'), { target: { value: 'אורז מבושל' } });
+    openList('ארוחת צהריים');
+    const panel = () => within(lunch()).getByRole('group', { name: /בחירת אפשרות/ });
+    fireEvent.change(within(panel()).getByLabelText('חיפוש, או חלופה חדשה מהמאגר'), {
+      target: { value: 'אורז מבושל' },
+    });
     fireEvent.click(await within(panel()).findByRole('button', { name: /^אורז לבן, מבושל/ }));
     const amount = () => (within(panel()).getByLabelText('כמות') as HTMLInputElement).value;
     // Rice and fish: no kind is clear, so "other" and calories. The fish (150 g, 180 kcal) is the reference;
@@ -446,14 +459,49 @@ describe('foods outside the plan on Today (CHK-4, CHK-5, DL-90)', () => {
     expect(item?.category).toBe('other');
     expect((await diary.day()).entries.map((e) => e.kind)).toEqual(['planned']);
 
-    // Unticked, the picker stays on it, listed exactly like the plan's options.
+    // Unticked, the row stays on it, and the list shows it exactly like the plan's options.
     fireEvent.click(box(rice));
-    await waitFor(() => expect(pickerWith('ארוחת צהריים', rice).value).toBe(item?.options[2]?.key));
-    expect([...pickerWith('ארוחת צהריים', rice).options].map((o) => o.textContent)).toEqual([
-      '3–4 כפות אורז',
-      '150 גרם דג',
-      rice,
-    ]);
+    await waitFor(() => expect(box(rice).getAttribute('aria-checked')).toBe('false'));
+    const list = openList('ארוחת צהריים');
+    expect(listed(list)).toEqual(['3–4 כפות אורז', '150 גרם דג', rice]);
+    expect(within(list).getByRole('button', { name: rice }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('DL-93: targets set on Today: one number for calories, a range for protein; progress against them', async () => {
+    const { plans } = await renderToday(true, true);
+    const card = () => screen.getByRole('region', { name: 'קלוריות ומאקרו' }) as HTMLElement;
+    expect(macro('קלוריות').foot).toBeUndefined(); // no target yet: the total only
+    fireEvent.click(within(card()).getByRole('button', { name: 'הגדרת יעדים' }));
+    const field = (legend: string, label: string) =>
+      within(within(card()).getByRole('group', { name: legend })).getByLabelText(label);
+    fireEvent.change(field('קלוריות', 'מספר'), { target: { value: '1,800' } });
+    fireEvent.change(field('חלבון (גרם)', 'מ־'), { target: { value: '110' } });
+    fireEvent.change(field('חלבון (גרם)', 'עד'), { target: { value: '90' } });
+    fireEvent.click(within(card()).getByRole('button', { name: 'שמירת היעדים' }));
+    expect(await within(card()).findByText(/טווח הפוך/)).toBeTruthy();
+    fireEvent.change(field('חלבון (גרם)', 'מ־'), { target: { value: '90' } });
+    fireEvent.change(field('חלבון (גרם)', 'עד'), { target: { value: '110' } });
+    fireEvent.click(within(card()).getByRole('button', { name: 'שמירת היעדים' }));
+    await waitFor(() => expect(macro('קלוריות').foot).toBe('יעד 1,800 · נשארו 1,800'));
+    expect(macro('חלבון').foot).toBe('טווח 90–110 · חסרים 90 עד הטווח');
+    expect(within(card()).getByText('יעדים ידניים')).toBeTruthy();
+    expect((await plans.forDay())?.version.targets).toEqual({
+      energyKcal: { ideal: 1800, source: 'manual' },
+      protein: { min: 90, max: 110, source: 'manual' },
+    });
+
+    // The fish: 180 kcal and 30 g protein.
+    pick('ארוחת צהריים', '150 גרם דג');
+    fireEvent.click(box('150 גרם דג'));
+    await waitFor(() => expect(macro('קלוריות').foot).toBe('יעד 1,800 · נשארו 1,620'));
+    expect(macro('חלבון').foot).toBe('טווח 90–110 · חסרים 60 עד הטווח');
+    expect(macro('פחמימה').foot).toBeUndefined();
+
+    // Earlier days keep their targets, and are not edited from there.
+    fireEvent.click(screen.getByRole('button', { name: 'יום קודם' }));
+    await screen.findByRole('heading', { level: 1, name: /יום שני/ });
+    expect(macro('קלוריות').foot).toBeUndefined();
+    expect(within(card()).queryByRole('button', { name: /יעדים/ })).toBeNull();
   });
 
   it('CHK-5: a food added to a meal and a snack outside meals; the amount can change; delete removes it', async () => {
@@ -479,7 +527,8 @@ describe('foods outside the plan on Today (CHK-4, CHK-5, DL-90)', () => {
     fireEvent.click(within(snacksCard()).getByRole('button', { name: 'הוספה' }));
     expect(await within(snacksCard()).findByText(/אורז לבן, מבושל · 100 גרם/)).toBeTruthy();
     // The day's totals count both.
-    expect(screen.getByText('עד עכשיו: ⁨310⁩ קלוריות · ⁨7.8⁩ גרם חלבון')).toBeTruthy();
+    expect(macro('קלוריות').value).toBe('310');
+    expect(macro('חלבון').value).toBe('7.8 גרם');
 
     fireEvent.click(within(snacksCard()).getByRole('button', { name: 'מחיקת ⁨אורז לבן, מבושל⁩' }));
     await waitFor(() => expect(within(snacksCard()).queryByText(/אורז לבן, מבושל/)).toBeNull());

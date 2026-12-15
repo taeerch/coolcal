@@ -4,6 +4,7 @@
  */
 import {
   activeVersionIdOn,
+  badTargets,
   duplicateVersion,
   finalizeProblems,
   templateFor,
@@ -185,14 +186,19 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
         const problems = finalizeProblems(version);
         if (problems.length > 0) return err(problems);
         const at = now();
-        await r.plans.putVersion({ ...version, status: 'final', updatedAt: at });
+        const from = effectiveFrom ?? (await today(r));
+        // A new plan (e.g. a new PDF) without targets keeps the targets in force: they come from the
+        // dietitian apart from the PDF (DL-8, DL-93).
+        const before = Object.keys(version.targets).length === 0 ? await planInForce(r, from) : null;
+        const targets = before?.version.targets ?? version.targets;
+        await r.plans.putVersion({ ...version, targets, status: 'final', updatedAt: at });
         await r.plans.addActivation({
           id: ids.next(),
           userId: version.userId,
           createdAt: at,
           updatedAt: at,
           planVersionId: version.id,
-          effectiveFrom: effectiveFrom ?? (await today(r)),
+          effectiveFrom: from,
         });
         for (const plan of await r.plans.listPlans()) {
           if (plan.id !== version.planId && !plan.archivedAt)
@@ -284,6 +290,37 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
           if (edited) await r.plans.putVersion({ ...draft, dayTemplates: edited, updatedAt: at });
         }
         return ok({ optionKey: option.key });
+      });
+      if (result.ok) bus.publish(['plan']);
+      return result;
+    },
+
+    /**
+     * New daily targets (PLN-8, DL-32, DL-93): a new final version that copies the one in force today with these
+     * targets, in force from today; earlier days keep the targets they had. An open draft of the plan gets them too.
+     */
+    async setTargets(targets: TargetSet): Promise<Result<void, 'noPlan' | 'badTarget'>> {
+      if (badTargets(targets).length > 0) return err('badTarget');
+      const result = await uow.write(async (r): Promise<Result<void, 'noPlan' | 'badTarget'>> => {
+        const day = await today(r);
+        const inForce = await planInForce(r, day);
+        if (!inForce) return err('noPlan');
+        const at = now();
+        const versions = await r.plans.listVersions(inForce.version.planId);
+        const number = Math.max(...versions.map((v) => v.number)) + 1;
+        const copy = duplicateVersion(inForce.version, { id: ids.next(), createdAt: at, updatedAt: at }, number);
+        await r.plans.putVersion({ ...copy, status: 'final', targets });
+        await r.plans.addActivation({
+          id: ids.next(),
+          userId: copy.userId,
+          createdAt: at,
+          updatedAt: at,
+          planVersionId: copy.id,
+          effectiveFrom: day,
+        });
+        for (const draft of versions.filter((v) => v.status === 'draft' && !v.deletedAt))
+          await r.plans.putVersion({ ...draft, targets, updatedAt: at });
+        return ok(undefined);
       });
       if (result.ok) bus.publish(['plan']);
       return result;

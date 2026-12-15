@@ -219,6 +219,22 @@ describe('diary use cases', () => {
     expect(await amounts(diary)).toEqual(['synthetic crackers:unquantified']);
   });
 
+  it('DL-94: a swap from the list removes the logged option and logs the other, once', async () => {
+    const { diary } = await setup();
+    await diary.toggleOption(day, opt('breakfast', 'bread', 'slices'));
+    expect(await diary.swapOption(day, 'slices', opt('breakfast', 'bread', 'crackers'))).toEqual({
+      ok: true,
+      value: undefined,
+    });
+    expect(await amounts(diary)).toEqual(['synthetic crackers:unquantified']);
+    await diary.swapOption(day, 'slices', opt('breakfast', 'bread', 'crackers')); // already there: nothing
+    expect(await amounts(diary)).toEqual(['synthetic crackers:unquantified']);
+    expect(await diary.swapOption(day, 'slices', opt('breakfast', 'bread', 'nope'))).toEqual({
+      ok: false,
+      error: 'notInPlan',
+    });
+  });
+
   it('PLN-14: a composite option logs one entry per part', async () => {
     const { diary } = await setup();
     await diary.toggleOption(day, opt('breakfast', 'spread', 'combo'));

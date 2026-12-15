@@ -203,6 +203,36 @@ describe('plan use cases', () => {
     expect(await plans.addAlternative(input)).toEqual({ ok: false, error: 'notCurrent' });
   });
 
+  it('DL-93: targets are set from today in a new version, reach an open draft, and carry over to a new plan', async () => {
+    const { plans } = await setup();
+    expect(await plans.setTargets({})).toEqual({ ok: false, error: 'noPlan' });
+    const first = await plans.createDraft(draft());
+    await plans.activate(first, '2027-01-01' as DiaryDay);
+    const open = await plans.editCopy(first);
+    const targets = {
+      energyKcal: { ideal: 1800, source: 'manual' },
+      protein: { min: 90, max: 110, source: 'manual' },
+    } as const;
+    expect(await plans.setTargets({ protein: { min: 110, max: 90, source: 'manual' } })).toEqual({
+      ok: false,
+      error: 'badTarget',
+    });
+    expect(await plans.setTargets({ fat: { ideal: -1, source: 'manual' } })).toEqual({ ok: false, error: 'badTarget' });
+    expect(await plans.setTargets(targets)).toEqual({ ok: true, value: undefined });
+    const now = await plans.forDay();
+    expect(now?.version).toMatchObject({ status: 'final', number: 3, targets });
+    expect((await plans.forDay('2027-01-04' as DiaryDay))?.version.targets).toEqual({}); // yesterday keeps its own
+    expect(open && (await plans.getVersion(open))?.version.targets).toEqual(targets);
+
+    // A new plan (a new PDF) without targets keeps the ones in force; one with its own keeps its own.
+    const second = await plans.createDraft(draft({ name: 'Second' }));
+    await plans.activate(second);
+    expect((await plans.forDay())?.version.targets).toEqual(targets);
+    const third = await plans.createDraft(draft({ name: 'Third', targets: { fat: { max: 60, source: 'dietitian' } } }));
+    await plans.activate(third);
+    expect((await plans.forDay())?.version.targets).toEqual({ fat: { max: 60, source: 'dietitian' } });
+  });
+
   it('a new draft is not in force yet', async () => {
     const { plans } = await setup();
     expect((await plans.getVersion(await plans.createDraft(draft())))?.inForce).toBe(false);

@@ -102,6 +102,8 @@
 | [DL-90](#dl-90) | Foods outside the plan on Today: instead, added, outside meals | Product / data model | Decided |
 | [DL-91](#dl-91) | Growing the menu from Today: alternatives per item, of the same calories, and a picker | Product / data model / UX | Decided (owner) |
 | [DL-92](#dl-92) | An alternative matched by the kind of part (carb, protein …), listed like the plan's own, the same picker for every item | Product / UX | Decided (owner) |
+| [DL-93](#dl-93) | Calories and macros at the top of Today, with targets as a number or a range | Product / data model | Decided (owner) |
+| [DL-94](#dl-94) | One list for every item, with a search that finds the item's options first and adds new ones | UX | Decided (owner) |
 
 ---
 
@@ -968,4 +970,32 @@
 - **Why:** dietitians build "choose one" lines as exchanges of the same kind, so matching the kind's nutrient is what makes an alternative fit, and the calories next to it keep the day's total in view. Inferring the kind saves a choice each time, and showing it lets the owner fix a wrong guess once. One look for every item is easier to learn.
 - **Trade-off:** the word lists are short and Hebrew only; an unknown line leaves the kind as "other" until chosen. A matched carb may come with different calories (said on screen). An amount of 1,000 or more is written without a separator in the field so it reads back.
 - **In one sentence:** "An alternative is matched by what its part is about (carbs for a carb, protein for a protein), keeps a short name, and lists like any other option, in the same picker on every item."
-- **Status:** decided by the owner and built (2026-12-16). **Links:** PLN-16, CHK-16, DL-78, DL-81, DL-91.
+- **Status:** decided by the owner and built (2026-12-16); the picker became the item's own list with a search, and an item with one option has none (DL-94). **Links:** PLN-16, CHK-16, DL-78, DL-81, DL-91, DL-94.
+
+<a id="dl-93"></a>
+## DL-93 Calories and macros at the top of Today, with targets as a number or a range
+- **Problem:** the owner asked for the macro tracking. Today only showed "so far: X kcal · Y g protein". She has one number for calories and an acceptable range for protein from her dietitian (not in the PDF, DL-8), and wants the tracking at the top of Today.
+- **Options:** for the place: the top of Today, or a separate screen. For keeping the targets: inside the plan version (DL-32), or a timeline of their own. For a new plan from a new PDF, which has no targets: start without, or keep the ones in force.
+- **Decision:** a "calories and macros" card at the top of Today, with targets kept in the plan version as DL-32 decided, and carried over to a new plan that has none.
+  - A row each for calories, protein, carbs and fat (fibre too when it has a target): what the day's entries add up to ("at least" when some have no values, NUT-6). With a target: a bar (the range as a band, the number as a mark, the bar red when over), the target ("target 1,800", "range 90–110", "at least", "up to") and where the day is: "1,620 left", "60 short of the range", "in range ✓", "over the range by 5". The source is labelled ("manual targets", DSH-3).
+  - "Set targets" opens fields for each: a number, a range (from–to), or both; empty is no target. A range upside down or a bad number is said at the field. Saving makes a new version with the targets, in force from today (as alternatives do, DL-91): earlier days keep the targets they had, and are not edited from there. An open draft of the plan gets them too.
+  - Activating a plan with no targets of its own (a new PDF) keeps the targets in force on its first day, because they come from the dietitian apart from the PDF.
+  - Without a plan the card shows the totals and says targets come with a plan.
+- **Why:** the top of Today is where she logs, so what is left is seen as she logs. Keeping targets in the plan version means history shows which targets were in force each day, with nothing new to store or back up.
+- **Trade-off:** each target change is one more plan version (as DL-32 accepted). The plan-derived range for a nutrient with no target (DSH-3, DSH-6) is not shown yet: it needs the items linked to foods.
+- **In one sentence:** "Calories and macros sit at the top of Today, against the dietitian's numbers typed in as one number or a range, kept with the plan from the day they change."
+- **Status:** decided by the owner and built (2026-12-16). **Links:** PLN-8, DSH-1…DSH-6, DL-8, DL-32.
+
+<a id="dl-94"></a>
+## DL-94 One list for every item, with a search that finds the item's options first and adds new ones
+- **Problem:** after DL-92 the owner saw items whose choice still looked different: an item not yet ticked opened the phone's own list, while a ticked one showed "swap or add" with rows. An item with one option still had a list, which has no use. She asked for one format everywhere, no list where there is one option, and a free-text field in every list that searches the database to add a new alternative right there, showing what already exists first.
+- **Options:** keep the phone's own list (it cannot hold a text field) and add a search beside it; or **the item's own list**, opened from "options (n)", the same for every item, ticked or not.
+- **Decision:** the item's own list.
+  - An item with more than one option has "options (n)" on its row. It opens the same list in every state: the options alike (the plan's and the user's own), the current one marked, and a field "search, or a new alternative from the database".
+  - Typing filters the item's options first ("in this item's options"), then shows the user's foods, then the national database; a food chosen there opens the new alternative step (kind, amount, name, DL-92) in place.
+  - A tap on an option chooses it, or, when the item is ticked, swaps what is logged in one step. Once something is logged, "+ also" next to the others logs one more (an extra past the portion, DL-81), so "swap or add" and its rows are gone.
+  - An item with one option has no list; "+ new alternative" stays under it, and it gets a list once it has two.
+- **Why:** one list that behaves the same everywhere is easier to learn, and putting the search inside it makes "add something new" part of choosing.
+- **Trade-off:** our own list replaces the phone's native one, so it takes room on the screen while open (it closes after a choice). "Just this once" is not offered once the item's portion is logged, since it would turn the portion into an extra.
+- **In one sentence:** "Every item with a choice opens the same list, with a search that shows its own options first and adds new foods as alternatives."
+- **Status:** decided by the owner and built (2026-12-16). **Links:** CHK-16, PLN-16, DL-81, DL-91, DL-92.

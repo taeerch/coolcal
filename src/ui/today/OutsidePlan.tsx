@@ -212,11 +212,13 @@ const asKind = (c: ComponentCategory | undefined): Kind =>
  * the calories next to it, notes when the amount or the food does not match, and the name it gets in the menu.
  * "Add to the menu" keeps it as an option of the item; "just this once" logs it as eaten instead.
  */
-function AlternativeStep(props: {
+export function AlternativeStep(props: {
   day: DiaryDay;
   target: Extract<FoodTarget, { kind: 'instead' }>;
   chosen: FoodView;
   onAlternative?: (optionKey: string) => void;
+  /** "Just this once" is offered (not once the item's portion is logged: it would turn that into an extra) */
+  allowOnce?: boolean;
   onBack: () => void;
   onDone: () => void;
 }) {
@@ -368,9 +370,11 @@ function AlternativeStep(props: {
         <button type="button" className="primary small" onClick={() => void addToMenu()}>
           {t('today.alt.save')}
         </button>
-        <button type="button" className="secondary small" onClick={() => void add()}>
-          {t('today.alt.once')}
-        </button>
+        {props.allowOnce !== false && (
+          <button type="button" className="secondary small" onClick={() => void add()}>
+            {t('today.alt.once')}
+          </button>
+        )}
       </div>
       <div className="actions">
         <button type="button" className="link-button" onClick={props.onBack}>

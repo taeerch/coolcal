@@ -889,41 +889,124 @@ details > summary {
   gap: 4px 8px;
   padding-block: 4px;
 }
-/* ---- An item's picker on Today (owner, DL-91): a chip with the native list laid over it ---- */
+/* ---- An item's list on Today (owner, DL-91, DL-94): the same for every item ---- */
+.check-row.with-picker .check-main {
+  min-inline-size: 55%; /* the text keeps its room; the chip goes to the line below */
+}
 .option-picker {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
+  order: 1;
   min-block-size: 44px;
+  margin-inline-start: 40px;
   padding-inline: 12px;
   border: 1px solid #b9c2bd;
   border-radius: 10px;
   background: var(--surface);
   color: var(--accent);
+  font: inherit;
   font-size: 0.9rem;
   white-space: nowrap;
 }
-.check-row.with-picker .check-main {
-  min-inline-size: 55%; /* the text keeps its room; the chip goes to the line below */
+.option-picker[aria-expanded='true'] {
+  border-color: var(--accent);
 }
-.check-row.with-picker .option-picker {
-  order: 1;
-  margin-inline-start: 40px;
-}
-.option-picker select {
-  position: absolute;
-  inset: 0;
-  inline-size: 100%;
-  block-size: 100%;
-  opacity: 0;
-  font-size: 1rem; /* 16px or more: iOS does not zoom */
-}
-.option-picker:focus-within {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
-}
-.item-links {
+.item-list {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
+  flex-direction: column;
+  gap: 8px;
+  margin-block: 6px;
+  padding: 12px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.pick-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pick-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-block-end: 1px solid var(--line);
+}
+.pick-list li > button:first-child {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 48px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+}
+.pick-list li > button:first-child > span:first-child {
+  inline-size: 20px;
+  color: var(--accent);
+  font-weight: 700;
+}
+.pick-list button[aria-pressed='true'] {
+  font-weight: 600;
+}
+/* ---- Calories and macros on Today (DSH-1…DSH-5, DL-93) ---- */
+.macro-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-block: 6px;
+  border-block-end: 1px solid var(--line);
+}
+.macro-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.macro-name {
+  font-weight: 600;
+}
+.macro-bar {
+  position: relative;
+  block-size: 10px;
+  border-radius: 5px;
+  background: #e4e8e6;
+  overflow: hidden;
+}
+.macro-bar .band {
+  position: absolute;
+  inset-block: 0;
+  background: #c7dcd2;
+}
+.macro-bar .fill {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-radius: 5px;
+  background: var(--accent);
+  opacity: 0.85;
+}
+.macro-row.above .macro-bar .fill {
+  background: var(--danger);
+}
+.macro-bar .mark {
+  position: absolute;
+  inset-block: -2px;
+  inline-size: 2px;
+  background: var(--ink);
+}
+.macro-row.above .macro-foot {
+  color: var(--danger);
+}
+.macro-foot {
+  margin: 0;
+}
+.target-inputs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.target-inputs input {
+  min-inline-size: 0;
+  inline-size: 100%;
 }

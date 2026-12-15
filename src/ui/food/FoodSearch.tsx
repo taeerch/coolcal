@@ -3,7 +3,7 @@
  * database. Nothing is chosen until the user taps a food (IMP-7). A database food is copied into the user's data
  * when chosen (DL-28).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { FoodSearch as FoodSearchResult } from '../../application/usecases/foods';
 import { foodName } from '../../domain/food/food';
 import { scaleNutrients } from '../../domain/nutrition/nutrients';
@@ -16,15 +16,26 @@ import { useI18n } from '../i18n/I18nProvider';
  * Search the user's foods and the national nutrition database (NUT-8). It starts from the item's own words as a
  * suggestion; nothing is linked until the user taps a food (IMP-7: the user confirms every match).
  */
-export function FoodSearch(props: { initial: string; current?: Id; onChoose: (id: Id) => void }) {
+export function FoodSearch(props: {
+  initial: string;
+  current?: Id;
+  onChoose: (id: Id) => void;
+  /** The field's label, when not the usual "search a food" */
+  label?: string;
+  /** Shown before the results, e.g. the item's own options that match (owner, DL-94) */
+  before?: (query: string) => ReactNode;
+  /** Search only once something is typed */
+  onlyTyped?: boolean;
+}) {
   const { t, num, locale } = useI18n();
   const { foods } = useServices();
   const [query, setQuery] = useState(props.initial);
-  const [result, setResult] = useState<FoodSearchResult | null>(null);
+  const [found, setResult] = useState<FoodSearchResult | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let live = true;
+    if (props.onlyTyped && query.trim() === '') return;
     const timer = setTimeout(() => {
       void foods.search(query, 6).then((r) => {
         if (live) setResult(r);
@@ -34,7 +45,9 @@ export function FoodSearch(props: { initial: string; current?: Id; onChoose: (id
       live = false;
       clearTimeout(timer);
     };
-  }, [foods, query]);
+  }, [foods, query, props.onlyTyped]);
+
+  const result = props.onlyTyped && query.trim() === '' ? null : found;
 
   const chooseReference = async (code: string) => {
     setBusy(true);
@@ -52,7 +65,13 @@ export function FoodSearch(props: { initial: string; current?: Id; onChoose: (id
 
   return (
     <div className="food-search">
-      <TextField label={t('food.search')} placeholder={t('food.searchExample')} value={query} onChange={setQuery} />
+      <TextField
+        label={props.label ?? t('food.search')}
+        placeholder={t('food.searchExample')}
+        value={query}
+        onChange={setQuery}
+      />
+      {props.before?.(query)}
       {mine.length > 0 && (
         <>
           <p className="list-heading">{t('food.mine')}</p>

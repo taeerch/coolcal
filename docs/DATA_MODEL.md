@@ -148,7 +148,7 @@ interface NutrientTarget { ideal?: number; min?: number; max?: number; source: '
 type TargetSet = Partial<Record<'energyKcal' | 'protein' | 'carbohydrate' | 'fat' | 'fiber', NutrientTarget>>;
 ```
 - `ideal`, `min` and `max` are independent. An ideal outside the acceptable range is valid input, because that is how the dietitian may phrase it.
-- Targets live **inside the plan version** (DL-32). A new target means a new version, which is cheap with duplicate + effective date, and history shows which targets were in force on each day.
+- Targets live **inside the plan version** (DL-32). A new target means a new version, which is cheap with duplicate + effective date, and history shows which targets were in force on each day. Targets are set on Today from that day (DL-93), and a plan activated with no targets of its own (a new PDF) takes the targets in force on its first day.
 - When a nutrient has no target, the **plan-derived range** is computed (not stored): per component, min/max over its options; optional meals contribute 0 to the minimum; any unquantified or unmatched option marks the result `partial`.
 - Status: `below` (< min), `inRange`, `above` (> max). The distance to `ideal` is shown separately.
 
