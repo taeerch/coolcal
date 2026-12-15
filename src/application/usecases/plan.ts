@@ -105,11 +105,14 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
       return versionId;
     },
 
-    async getVersion(id: Id): Promise<{ plan: Plan; version: PlanVersion } | undefined> {
+    /** A version with its plan. `inForce`: the plan already has a final version, so a draft of it is an edit (PLN-15). */
+    async getVersion(id: Id): Promise<{ plan: Plan; version: PlanVersion; inForce: boolean } | undefined> {
       return uow.read(async (r) => {
         const version = await r.plans.getVersion(id);
         const plan = version && (await r.plans.getPlan(version.planId));
-        return version && plan && !version.deletedAt ? { plan, version } : undefined;
+        if (!version || !plan || version.deletedAt || plan.deletedAt) return undefined;
+        const versions = await r.plans.listVersions(plan.id);
+        return { plan, version, inForce: versions.some((v) => v.status === 'final' && !v.deletedAt) };
       });
     },
 
@@ -216,17 +219,41 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
       bus.publish(['plan']);
     },
 
+    /**
+     * Deletes a plan with all its versions and page images (owner, DL-73). If it was in force, the plan that was
+     * in force before it applies again; if there was none, no plan is in force.
+     */
+    async deletePlan(planId: Id): Promise<void> {
+      await uow.write(async (r) => {
+        const plan = await r.plans.getPlan(planId);
+        if (!plan || plan.deletedAt) return;
+        const at = now();
+        for (const version of await r.plans.listVersions(planId)) {
+          if (!version.deletedAt) await r.plans.putVersion({ ...version, deletedAt: at, updatedAt: at });
+          await r.files.deleteByVersion(version.id);
+        }
+        await r.plans.putPlan({ ...plan, deletedAt: at, updatedAt: at });
+      });
+      bus.publish(['plan']);
+    },
+
     /** The plan in force on a day (default today), with that weekday's template (PLN-4, PLN-10). */
     async forDay(day?: DiaryDay): Promise<PlanForDay | null> {
       return uow.read(async (r) => {
         const d = day ?? (await today(r));
-        const versionId = activeVersionIdOn(await r.plans.listActivations(), d);
-        if (!versionId) return null;
-        const version = await r.plans.getVersion(versionId);
-        const plan = version && (await r.plans.getPlan(version.planId));
-        if (!version || !plan) return null;
-        const template = templateFor(version, d);
-        return { day: d, plan, version, ...(template && { template }) };
+        // A deleted plan is never in force: the activation before it applies again (DL-73).
+        let activations = await r.plans.listActivations();
+        for (;;) {
+          const versionId = activeVersionIdOn(activations, d);
+          if (!versionId) return null;
+          const version = await r.plans.getVersion(versionId);
+          const plan = version && (await r.plans.getPlan(version.planId));
+          if (version && plan && !version.deletedAt && !plan.deletedAt) {
+            const template = templateFor(version, d);
+            return { day: d, plan, version, ...(template && { template }) };
+          }
+          activations = activations.filter((a) => a.planVersionId !== versionId);
+        }
       });
     },
 

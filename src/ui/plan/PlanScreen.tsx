@@ -1,18 +1,20 @@
 /**
- * The plan tab: import a PDF and get a ready plan to review (IMP-1, DL-65), continue a draft, or see the plan
- * in force (PLN-4). Building by hand is the fallback when a file cannot be read.
+ * The plan tab: import a PDF and get a ready plan (IMP-1, DL-65), continue or delete a draft, see the plan in
+ * force (PLN-4), tap an item to edit it, or delete the plan (owner, DL-73, DL-74). Building by hand is the
+ * fallback when a file cannot be read.
  */
 import { useCallback, useState, type ChangeEvent } from 'react';
 import { Link, useLocation } from 'wouter';
 import type { ImportProblem, ImportProgress } from '../../application/usecases/import';
 import { newMeal } from '../../domain/plan/edit';
 import type { DayTemplate } from '../../domain/plan/plan';
+import type { Id } from '../../domain/shared/id';
 import { weekdayOf } from '../../domain/shared/diaryDay';
 import { useI18n } from '../i18n/I18nProvider';
 import type { MessageKey } from '../i18n/messages';
 import { useQuery, useServices } from '../app/services';
-import { formatConstraint, formatPart } from './format';
 import { rememberIgnoredLines } from './importSession';
+import { PlanMenu } from './PlanMenu';
 
 type ImportState =
   | { readonly kind: 'idle' }
@@ -46,7 +48,7 @@ export function PlanScreen() {
       return;
     }
     rememberIgnoredLines(result.value.versionId, result.value.ignored);
-    navigate(`/plan/review/${result.value.versionId}`);
+    navigate(`/plan/draft/${result.value.versionId}`);
   };
 
   const buildByHand = async () => {
@@ -62,12 +64,13 @@ export function PlanScreen() {
       instructions: [],
       dayTemplates: [template],
     });
-    navigate(`/plan/review/${id}`);
+    navigate(`/plan/draft/${id}`);
   };
 
-  const editActive = async (versionId: Parameters<typeof plans.editCopy>[0]) => {
+  /** Editing the plan in force works on a copy (PLN-15); `optionKey` opens that item's editor in it. */
+  const editActive = async (versionId: Id, optionKey?: string) => {
     const id = await plans.editCopy(versionId);
-    if (id) navigate(`/plan/review/${id}`);
+    if (id) navigate(`/plan/draft/${id}${optionKey ? `?open=${encodeURIComponent(optionKey)}` : ''}`);
   };
 
   const busy = state.kind === 'busy';
@@ -81,9 +84,7 @@ export function PlanScreen() {
         <section className="panel" aria-labelledby="drafts-heading">
           <h2 id="drafts-heading">{t('plan.drafts')}</h2>
           {drafts.data.map(({ plan, version }) => (
-            <Link key={version.id} href={`/plan/review/${version.id}`} className="row-link">
-              {t('plan.draftContinue', { name: plan.name })}
-            </Link>
+            <DraftRow key={version.id} name={plan.name} versionId={version.id} createdAt={version.createdAt} />
           ))}
         </section>
       )}
@@ -119,56 +120,75 @@ export function PlanScreen() {
   );
 }
 
+function DraftRow({ name, versionId, createdAt }: { name: string; versionId: Id; createdAt: string }) {
+  const { t, locale } = useI18n();
+  const { plans } = useServices();
+  const [confirm, setConfirm] = useState(false);
+  // Two imports of the same file have the same name: the time tells them apart.
+  const when = new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(createdAt));
+  return (
+    <div className="draft-row">
+      <Link href={`/plan/draft/${versionId}`} className="row-link">
+        {t('plan.draftContinue', { name })}
+      </Link>
+      <span className="muted">{t('plan.createdAt', { when })}</span>
+      {confirm ? (
+        <div className="confirm warning">
+          <p>{t('plan.deleteDraftConfirm', { name })}</p>
+          <div className="actions">
+            <button type="button" className="danger" onClick={() => void plans.discardDraft(versionId)}>
+              {t('review.discardYes')}
+            </button>
+            <button type="button" className="secondary" onClick={() => setConfirm(false)}>
+              {t('review.cancel')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="link-button danger-text"
+          aria-label={t('plan.deleteDraftNamed', { name, when })}
+          onClick={() => setConfirm(true)}
+        >
+          {t('plan.delete')}
+        </button>
+      )}
+    </div>
+  );
+}
+
 type ForDay = NonNullable<Awaited<ReturnType<ReturnType<typeof useServices>['plans']['forDay']>>>;
 
-function ActivePlan({ data, onEdit }: { data: ForDay; onEdit: (versionId: ForDay['version']['id']) => Promise<void> }) {
-  const { t, num } = useI18n();
+function ActivePlan({ data, onEdit }: { data: ForDay; onEdit: (versionId: Id, optionKey?: string) => Promise<void> }) {
+  const { t } = useI18n();
+  const { plans } = useServices();
   const templates = data.version.dayTemplates;
   const todayIndex = Math.max(
     0,
     templates.findIndex((x) => x.weekdays.includes(weekdayOf(data.day))),
   );
   const [shown, setShown] = useState(todayIndex);
-  const template = templates[shown];
+  const [confirm, setConfirm] = useState(false);
 
   return (
     <section className="panel" aria-labelledby="active-heading">
       <h2 id="active-heading">
         {t('plan.active')}: <bdi>{data.plan.name}</bdi>
       </h2>
-      {templates.length > 1 && (
-        <div className="chips">
-          {templates.map((x, i) => (
-            <button key={x.key} type="button" className="chip" aria-pressed={i === shown} onClick={() => setShown(i)}>
-              {x.name}
-            </button>
-          ))}
-        </div>
-      )}
       {!data.template && <p className="muted">{t('plan.noTemplateToday')}</p>}
-      {template?.meals.map((meal) => (
-        <div key={meal.key} className="meal-view">
-          <h3>
-            {meal.name}
-            {meal.optional && <span className="muted"> · {t('plan.optionalMeal')}</span>}
-          </h3>
-          <ul className="plain-list">
-            {meal.components.map((c) => (
-              <li key={c.key}>
-                {c.label && <strong>{c.label}: </strong>}
-                {c.options
-                  .map((o) =>
-                    o.parts
-                      .map((p) => formatPart(p, t, num))
-                      .concat(o.constraints.map((k) => `(${formatConstraint(k, t)})`))
-                      .join(' + '),
-                  )
-                  .join(` ${t('plan.or')} `)}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
+      <p className="hint">{t('plan.tapToEdit')}</p>
+      <PlanMenu
+        templates={templates}
+        shown={shown}
+        onShow={setShown}
+        onOption={(_, option) => void onEdit(data.version.id, option.key)}
+      />
       {data.version.instructions.length > 0 && (
         <details>
           <summary>{t('plan.instructions')}</summary>
@@ -182,6 +202,23 @@ function ActivePlan({ data, onEdit }: { data: ForDay; onEdit: (versionId: ForDay
       <button type="button" className="secondary" onClick={() => void onEdit(data.version.id)}>
         {t('plan.edit')}
       </button>
+      {confirm ? (
+        <div className="confirm warning">
+          <p>{t('plan.deletePlanConfirm', { name: data.plan.name })}</p>
+          <div className="actions">
+            <button type="button" className="danger" onClick={() => void plans.deletePlan(data.plan.id)}>
+              {t('review.discardYes')}
+            </button>
+            <button type="button" className="secondary" onClick={() => setConfirm(false)}>
+              {t('review.cancel')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="link-button danger-text" onClick={() => setConfirm(true)}>
+          {t('plan.deletePlan')}
+        </button>
+      )}
     </section>
   );
 }

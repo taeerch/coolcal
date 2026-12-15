@@ -1,7 +1,7 @@
 // Plan lines read as written (PLN-12). Synthetic foods only.
 import { describe, expect, it } from 'vitest';
 import { catalogues, format, type MessageKey } from '../i18n/messages';
-import { formatConstraint, formatPart } from './format';
+import { formatConstraint, formatOption, formatPart } from './format';
 
 const t = (key: MessageKey, vars?: Readonly<Record<string, string | number>>) => format(catalogues.en[key], vars);
 const num = (n: number) => String(Math.round(n * 100) / 100);
@@ -41,5 +41,30 @@ describe('plan lines (PLN-12)', () => {
     expect(formatConstraint({ kind: 'maxKcalPerItem', kcal: 120 }, t)).toBe('up to ⁨120⁩ kcal');
     expect(formatConstraint({ kind: 'frequency', times: 2, per: 'week' }, t)).toBe('⁨2⁩ times a week');
     expect(formatConstraint({ kind: 'text', text: 'synthetic' }, t)).toBe('synthetic');
+  });
+
+  it('an option: parts with "+", then limits; a new empty one says so', () => {
+    const g = { kind: 'amount', amount: { kind: 'exact', value: 30 }, unit: { kind: 'g' } } as const;
+    expect(
+      formatOption(
+        {
+          key: 'o',
+          parts: [
+            { foodText: 'bread', quantity: piece('slices', 2) },
+            { foodText: 'cheese', quantity: g },
+          ],
+          constraints: [{ kind: 'frequency', times: 2, per: 'week' }],
+        },
+        t,
+        num,
+      ),
+    ).toBe('2 slices bread + 30 g cheese (⁨2⁩ times a week)');
+    expect(
+      formatOption(
+        { key: 'o', parts: [{ foodText: '', quantity: { kind: 'unquantified' } }], constraints: [] },
+        t,
+        num,
+      ),
+    ).toBe('(empty)');
   });
 });

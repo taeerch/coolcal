@@ -75,6 +75,15 @@
 | [DL-63](#dl-63) | What "delete all data" deletes | Data / privacy | Decided |
 | [DL-64](#dl-64) | Screenshots of an old version (a leftover test browser) | Tooling / process | Solved |
 | [DL-65](#dl-65) | PDF import moves from last to right after backup | Planning / product | Decided (owner priority) |
+| [DL-66](#dl-66) | Where the OCR engine and language data come from | Security / supply chain | Decided |
+| [DL-67](#dl-67) | Page images are kept with the draft, on the device only | Data / UX | Decided |
+| [DL-68](#dl-68) | Lines the import left out are shown, but not stored | UX / data | Decided |
+| [DL-69](#dl-69) | Editing a plan that is already in force | Data model | Decided |
+| [DL-70](#dl-70) | OCR text is untrusted input | Security | Decided |
+| [DL-71](#dl-71) | Transactions could close before the use case finished (Dexie) | Implementation | Solved |
+| [DL-72](#dl-72) | An amount from the wrong alternative was copied to an item without one | Import / parsing | Fixed |
+| [DL-73](#dl-73) | Deleting drafts and plans | Data / product | Decided (owner) |
+| [DL-74](#dl-74) | After import: a review screen, or straight to the menu | UX / product | Decided (owner) |
 
 ---
 
@@ -717,6 +726,7 @@
 - **In one sentence:** "The database closed the transaction too early because we did not tell it our code was asynchronous; it only showed up with big files, in a real browser."
 - **Status:** solved (2026-12-15). **Links:** NFR-5, ADR 0007, DL-56.
 
+<a id="dl-72"></a>
 ## DL-72 An amount from the wrong alternative was copied to an item without one
 - **Problem:** in the owner's first import of her real plan, one line had three alternatives: an amount in grams with a first food, an amount in spoons with a second food, and a third food with no amount (shape `N גר A / N כף B / C`). The parser gave C the grams of A. The dietitian meant the spoons of B. Found by the owner on the iPhone; the rest of the plan looked right to her.
 - **Cause:** an alternative without an amount always took the amount of the **first** alternative. That rule came from lines like "150 g chicken / turkey" (research §2), where the first and the nearest amount are the same.
@@ -726,3 +736,24 @@
 - **Trade-off:** it is still a guess. A plan where the amount at the start applies to all later items, even after another amount, would now get the wrong one. The "check" flag shows it in the review either way.
 - **In one sentence:** "An item without an amount now takes the amount just before it in the line, not the first one, and stays marked for checking."
 - **Status:** fixed (2026-12-15), checked on the structure of the owner's real line (shape only) and with a synthetic test. **Links:** IMP-4, IMP-11, DL-65.
+
+<a id="dl-73"></a>
+## DL-73 Deleting drafts and plans
+- **Problem:** the owner imported the same PDF twice by mistake and could not delete the extra copy. A draft could only be deleted at the bottom of its long review page, the drafts list had no delete, and a plan in force could not be deleted at all.
+- **Options:** (a) delete drafts only, and replace a plan in force by importing a new one; (b) delete drafts and plans, with confirmation; (c) hide plans instead of deleting them.
+- **Decision:** (b), the owner's choice. Every draft in the list has a delete button and shows when it was made, so two imports of the same file can be told apart. The plan in force has "delete plan". Both ask for confirmation. Deleting a plan deletes its versions, its open edit and its page images.
+- **What applies after deleting the plan in force:** the activation timeline is kept, and a deleted plan is skipped in it. So the plan that was in force before it applies again, and if there was none, no plan is in force. The confirmation says so.
+- **Why:** deleting is what she expected, and nothing depends on a plan yet: there is no daily logging. Skipping deleted plans in the timeline keeps the rule "which plan was in force on a day" in one place.
+- **Trade-off:** when the Today checklist exists, logged days will point at plan versions. Deleting a plan must then keep what was logged. Part 6 has to keep a copy of the logged items in the day itself, or refuse to delete a plan with logged days. Deletion is soft (`deletedAt`), as for other records.
+- **In one sentence:** "Drafts and plans can be deleted with confirmation; if the deleted plan was in force, the one before it comes back."
+- **Status:** decided and built (2026-12-15). **Links:** PLN-6, PLN-15, DAT-4, DL-69, DL-74.
+
+<a id="dl-74"></a>
+## DL-74 After import: a review screen, or straight to the menu
+- **Problem:** after her first real import the owner said quantities should be easy to fix by hand, and asked whether the review step is needed at all, or whether the import could land on the menu, where she can edit and add. The review screen did allow editing amounts, but behind a collapsed "amount: …" line on each card, and the page was a long list of cards that did not look like her plan.
+- **Options:** (a) keep the review screen and make editing visible; (b) one screen that looks like the menu, for drafts and for the plan in force, where tapping an item opens its editor; (c) activate right after import and fix things in the menu.
+- **Decision:** (b), the owner's choice. A draft is shown as the menu it will be. Flagged items carry "missing" or "check", and "next item" opens them one by one. Tapping any item opens its editor under it, with the amount editor open. Day types, meals and the plan name have their own edit buttons. On the plan in force, tapping an item opens the same editor on a copy (DL-69): "save changes" puts it in force, "discard changes" drops it.
+- **Why:** it is the screen she will use every day, so there is one place to learn. A plan with "missing" items still cannot be activated (IMP-6), so (c) would have put wrong amounts straight into the checklist.
+- **Trade-off:** editing the plan in force goes through a copy. Saving starts a new version from today, which is right for history but is one more idea to explain. The old review address redirects to the new one.
+- **In one sentence:** "There is no separate review screen any more: the import opens the plan itself, with the doubtful items marked, and tapping any item edits it."
+- **Status:** decided and built (2026-12-15); verified in headless Edge at iPhone size. **Links:** IMP-5, IMP-6, PLN-1, PLN-12, PLN-15, DL-65, DL-69.

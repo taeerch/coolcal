@@ -199,7 +199,7 @@ sequenceDiagram
 1. The user picks a PDF. `PdfImageExtractor` returns the JPEG pages. If there are none: "unsupported, enter manually or use a screenshot".
 2. `OcrEngine` (worker) runs pass 1 + pass 2 and returns lines with boxes.
 3. `domain/planImport` parses the lines into a draft `PlanVersion`. It detects headings (lines ending in `:`), options (split on `/`), quantities and constraints, and ignores the logo/footer region. Every field gets `parsed` / `uncertain` / `missing`.
-4. The review screen shows the draft next to the page image. The user fixes fields and confirms food matches (remembered for next time, IMP-7).
+4. The draft opens as the menu it will be, with doubtful items marked and the page images below (DL-74). The user fixes fields and confirms food matches (remembered for next time, IMP-7).
 5. `activateImportedDraft` checks that no field is `missing` (IMP-6) and activates it from the chosen date. The previous version stays for history.
 
 ### 5.3 Backup and restore (DAT-1, DAT-2, ADR 0008)

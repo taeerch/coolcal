@@ -134,7 +134,43 @@ describe('plan use cases', () => {
     expect(await plans.editCopy(first)).toBe(copy);
     const got = await plans.getVersion(copy);
     expect(got?.version).toMatchObject({ status: 'draft', number: 2, basedOnVersionId: first });
+    expect(got?.inForce).toBe(true);
+    expect((await plans.getVersion(first))?.inForce).toBe(true);
     expect((await plans.forDay())?.version.id).toBe(first);
     expect(await plans.editCopy('missing' as Id)).toBeUndefined();
+  });
+
+  it('a new draft is not in force yet', async () => {
+    const { plans } = await setup();
+    expect((await plans.getVersion(await plans.createDraft(draft())))?.inForce).toBe(false);
+  });
+
+  it('DL-73: deleting the plan in force brings back the one before it, with no drafts or images left', async () => {
+    const { plans, bus } = await setup();
+    const first = await plans.createDraft(draft({ name: 'First' }));
+    await plans.activate(first, '2027-01-01' as DiaryDay);
+    const second = await plans.createDraft(draft({ name: 'Second', pageImages: [new Uint8Array([1, 2, 3])] }));
+    await plans.activate(second);
+    const copy = await plans.editCopy(second);
+    if (!copy) throw new Error('no copy');
+    const announced = vi.fn();
+    bus.subscribe(['plan'], announced);
+
+    const plan = (await plans.getVersion(second))?.plan;
+    if (!plan) throw new Error('missing');
+    await plans.deletePlan(plan.id);
+    expect(announced).toHaveBeenCalledTimes(1);
+    expect((await plans.forDay())?.plan.name).toBe('First');
+    expect(await plans.getVersion(second)).toBeUndefined();
+    expect(await plans.getVersion(copy)).toBeUndefined();
+    expect(await plans.pageImages(second)).toEqual([]);
+    expect(await plans.drafts()).toEqual([]);
+
+    const firstPlan = (await plans.getVersion(first))?.plan;
+    if (!firstPlan) throw new Error('missing');
+    await plans.deletePlan(firstPlan.id);
+    expect(await plans.forDay()).toBeNull();
+    await plans.deletePlan(firstPlan.id); // already deleted: nothing happens
+    await plans.deletePlan('missing' as Id);
   });
 });

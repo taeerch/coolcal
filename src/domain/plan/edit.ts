@@ -1,5 +1,5 @@
 /**
- * Pure edits on a draft's day templates, for the review screen that is also the plan editor (PLN-1, IMP-5, IMP-6).
+ * Pure edits on a draft's day templates, for the plan screen that is also its editor (PLN-1, IMP-5, IMP-6, DL-74).
  * Every function returns a new tree; nothing is changed in place. Positions are array indexes.
  */
 import type { Quantity } from '../units/quantity';
@@ -80,7 +80,7 @@ export function toggleWeekday(ts: readonly DayTemplate[], t: number, day: number
   });
 }
 
-/** How many options still need a look, for the summary at the top of the review screen (IMP-6). */
+/** How many options still need a look, for the summary at the top of a draft (IMP-6). */
 export function reviewCounts(ts: readonly DayTemplate[]): { uncertain: number; missing: number } {
   let uncertain = 0;
   let missing = 0;
@@ -93,4 +93,23 @@ export function reviewCounts(ts: readonly DayTemplate[]): { uncertain: number; m
           else if (level === 'uncertain') uncertain++;
         }
   return { uncertain, missing };
+}
+
+/** Where an option is, by its key (DL-31: keys stay the same in a copy), or undefined. */
+export function locateOption(ts: readonly DayTemplate[], key: string): OptionAt | undefined {
+  for (const [t, template] of ts.entries())
+    for (const [m, meal] of template.meals.entries())
+      for (const [c, component] of meal.components.entries()) {
+        const o = component.options.findIndex((x) => x.key === key);
+        if (o >= 0) return { t, m, c, o };
+      }
+  return undefined;
+}
+
+/** The next option to look at: the first "missing" one, else the first "uncertain" one (IMP-6). */
+export function firstFlagged(ts: readonly DayTemplate[]): string | undefined {
+  const options = ts.flatMap((t) => t.meals.flatMap((m) => m.components.flatMap((c) => c.options)));
+  return (
+    options.find((o) => optionConfidence(o) === 'missing') ?? options.find((o) => optionConfidence(o) === 'uncertain')
+  )?.key;
 }

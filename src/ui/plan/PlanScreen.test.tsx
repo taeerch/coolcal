@@ -1,4 +1,5 @@
-// PDF → ready plan, through the review screen (IMP-1, IMP-5, IMP-6, PLN-1, DL-65). Fake OCR, synthetic text only.
+// PDF → a draft shown as the menu and edited in place → plan in force; editing and deleting (IMP-1, IMP-5, IMP-6,
+// PLN-1, PLN-15, DL-65, DL-73, DL-74). Fake OCR, synthetic text only.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Router } from 'wouter';
@@ -13,7 +14,7 @@ import { syntheticJpeg, syntheticPdf } from '../../domain/import/syntheticPdf.fi
 import { formatUuidV7 } from '../../domain/shared/id';
 import { ServicesProvider, type AppServices } from '../app/services';
 import { I18nProvider } from '../i18n/I18nProvider';
-import { PlanReview } from './PlanReview';
+import { PlanDraft } from './PlanDraft';
 import { PlanScreen } from './PlanScreen';
 import { Route, Switch } from 'wouter';
 
@@ -50,18 +51,18 @@ async function renderPlan() {
   render(
     <ServicesProvider services={services}>
       <I18nProvider locale="he">
-        <Router hook={location.hook}>
+        <Router hook={location.hook} searchHook={location.searchHook}>
           <Switch>
             <Route path="/plan">
               <PlanScreen />
             </Route>
-            <Route path="/plan/review/:id">{(p) => <PlanReview versionId={p.id} />}</Route>
+            <Route path="/plan/draft/:id">{(p) => <PlanDraft versionId={p.id} />}</Route>
           </Switch>
         </Router>
       </I18nProvider>
     </ServicesProvider>,
   );
-  return { plans };
+  return { plans, location };
 }
 
 const choose = async (bytes: Uint8Array, name = 'plan.pdf') => {
@@ -71,48 +72,60 @@ const choose = async (bytes: Uint8Array, name = 'plan.pdf') => {
   });
 };
 
-describe('PDF import → review → active plan', () => {
+const PLAN_H1 = { level: 1, name: 'plan' } as const; // the file name without ".pdf"
+
+describe('PDF import → the plan as a menu → plan in force', () => {
   it('imports, flags what is missing, refuses to activate until it is checked, then shows the plan', async () => {
     const { plans } = await renderPlan();
     expect(await screen.findByText(/עוד אין תפריט פעיל/)).toBeTruthy();
     await choose(syntheticPdf([syntheticJpeg(1), syntheticJpeg(2)]));
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'בדיקת התפריט' })).toBeTruthy();
-    expect(screen.getByText('מסומנים לבדיקה: ⁨1⁩ בלי כמות או מזון, ⁨1⁩ לא ודאיים.')).toBeTruthy();
+    expect(await screen.findByRole('heading', PLAN_H1)).toBeTruthy();
+    expect(screen.getByText('טיוטה: עוד לא בתוקף. השינויים נשמרים לבד.')).toBeTruthy();
+    expect(screen.getByText('חסרים: ⁨1⁩ · לבדיקה: ⁨1⁩')).toBeTruthy();
     expect(screen.getByText('שורות שלא נכנסו לתפריט (⁨2⁩)')).toBeTruthy();
     expect(screen.getByDisplayValue('לשתות מים לאורך היום')).toBeTruthy();
     expect(await screen.findAllByRole('img', { name: /עמוד/ })).toHaveLength(2);
+    // The draft reads like the menu: each option is a button, flagged ones say why.
+    expect(screen.getByRole('button', { name: '2 פרוסות לחם מלא' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'סלט ירקות חסר' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '150 גרם טופו לבדיקה' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'הפעלת התפריט' }));
     const alert = await screen.findByRole('alert');
     // Only "missing" blocks activation; "check" (uncertain) is a flag the user may leave (IMP-6).
     expect(within(alert).getAllByRole('button')).toHaveLength(1);
-    expect(alert.textContent).toContain('ארוחת בוקר › פריט ⁨2⁩ › אפשרות ⁨1⁩');
+    expect(alert.textContent).toContain('ארוחת בוקר › סלט ירקות');
 
-    for (const button of screen.getAllByRole('button', { name: 'נכון כך' })) fireEvent.click(button);
+    // "Next item" opens the missing one first, then the uncertain one.
+    fireEvent.click(screen.getByRole('button', { name: 'לפריט הבא' }));
+    expect(screen.getByText('חסר: צריך להשלים כמות או מזון')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'נכון כך' }));
+    fireEvent.click(screen.getByRole('button', { name: 'לפריט הבא' }));
+    expect(screen.getByText('לבדיקה: כדאי להשוות לשורה מהקובץ')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'נכון כך' }));
     expect(screen.getByText('אין פריטים שמסומנים לבדיקה.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'הפעלת התפריט' }));
 
     expect(await screen.findByRole('heading', { name: /התפריט הפעיל/ })).toBeTruthy();
-    expect(screen.getByText('2 פרוסות לחם מלא')).toBeTruthy();
-    expect(screen.getByText('סלט ירקות')).toBeTruthy();
-    expect(screen.getByText('150 גרם חזה עוף או 150 גרם טופו')).toBeTruthy();
+    for (const line of ['2 פרוסות לחם מלא', 'סלט ירקות', '150 גרם חזה עוף', '150 גרם טופו'])
+      expect(screen.getByRole('button', { name: line })).toBeTruthy();
     expect((await plans.forDay())?.version.status).toBe('final');
   });
 
-  it('PLN-12: a missing amount can be written in, which also clears its flag', async () => {
+  it('PLN-12: tapping an item shows its amount editor at once; a written amount clears the flag', async () => {
     await renderPlan();
     await choose(syntheticPdf([syntheticJpeg(1)]));
-    await screen.findByRole('heading', { level: 1, name: 'בדיקת התפריט' });
+    await screen.findByRole('heading', PLAN_H1);
 
-    const option = screen.getByDisplayValue('סלט ירקות').closest('.option') as HTMLElement;
-    expect(within(option).getByText('חסר')).toBeTruthy();
-    fireEvent.click(within(option).getByText(/^כמות: .בלי כמות.$/));
-    fireEvent.change(within(option).getByLabelText('סוג הכמות'), { target: { value: 'amount' } });
-    expect(within(option).getByRole('alert')).toBeTruthy();
-    fireEvent.change(within(option).getByLabelText('מספר'), { target: { value: '100' } });
-    expect(within(option).getByText(/^כמות: .100 גרם.$/)).toBeTruthy();
-    expect(within(option).queryByText('חסר')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'סלט ירקות חסר' }));
+    const editor = screen.getByLabelText('סוג הכמות').closest('.inline-editor') as HTMLElement;
+    expect(within(editor).getByText('בקובץ: ⁨סלט ירקות⁩')).toBeTruthy();
+    fireEvent.change(within(editor).getByLabelText('סוג הכמות'), { target: { value: 'amount' } });
+    expect(within(editor).getByRole('alert')).toBeTruthy();
+    fireEvent.change(within(editor).getByLabelText('מספר'), { target: { value: '100' } });
+    expect(screen.getByRole('button', { name: '100 גרם סלט ירקות' })).toBeTruthy();
+    expect(screen.getByText('חסרים: ⁨0⁩ · לבדיקה: ⁨1⁩')).toBeTruthy();
     await waitFor(() => expect(screen.getByText('נשמר')).toBeTruthy());
   });
 
@@ -122,8 +135,62 @@ describe('PDF import → review → active plan', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('זה לא קובץ PDF.');
 
     fireEvent.click(screen.getByRole('button', { name: 'בניית תפריט ידנית' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'בדיקת התפריט' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'התפריט שלי' })).toBeTruthy();
+    expect(screen.getByText('ימים: ⁨א ב ג ד ה ו ש⁩')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'עריכת סוג היום' }));
     expect(screen.getByDisplayValue('יום רגיל')).toBeTruthy();
     expect(screen.getAllByRole('button', { pressed: true })).toHaveLength(7);
+  });
+
+  it('PLN-15: tapping an item of the plan in force edits a copy, which takes effect only when saved', async () => {
+    const { plans } = await renderPlan();
+    await choose(syntheticPdf([syntheticJpeg(1)]));
+    await screen.findByRole('heading', PLAN_H1);
+    fireEvent.click(screen.getByRole('button', { name: 'לפריט הבא' }));
+    fireEvent.click(screen.getByRole('button', { name: 'נכון כך' }));
+    fireEvent.click(screen.getByRole('button', { name: 'הפעלת התפריט' }));
+    await screen.findByRole('heading', { name: /התפריט הפעיל/ });
+
+    fireEvent.click(screen.getByRole('button', { name: '2 פרוסות לחם מלא' }));
+    expect(await screen.findByText(/עריכה של התפריט הפעיל/)).toBeTruthy();
+    // The tapped item's editor is already open in the copy.
+    const food = screen.getByDisplayValue('לחם מלא');
+    fireEvent.change(food, { target: { value: 'לחם שיפון' } });
+    expect((await plans.forDay())?.version.number).toBe(1);
+    fireEvent.click(screen.getByRole('button', { name: 'שמירת השינויים' }));
+
+    expect(await screen.findByRole('button', { name: '2 פרוסות לחם שיפון' })).toBeTruthy();
+    expect((await plans.forDay())?.version.number).toBe(2);
+  });
+
+  it('DL-73: a draft imported twice can be deleted from the list, and the plan in force too', async () => {
+    const { plans } = await renderPlan();
+    await choose(syntheticPdf([syntheticJpeg(1)]));
+    await screen.findByRole('heading', PLAN_H1);
+    fireEvent.click(screen.getByRole('link', { name: 'חזרה לתפריט' }));
+    await choose(syntheticPdf([syntheticJpeg(1)]));
+    await screen.findByRole('heading', PLAN_H1);
+    fireEvent.click(screen.getByRole('link', { name: 'חזרה לתפריט' }));
+
+    const list = await screen.findByRole('region', { name: 'טיוטות' });
+    expect(within(list).getAllByRole('link', { name: 'להמשיך את ⁨plan⁩' })).toHaveLength(2);
+    fireEvent.click(within(list).getAllByRole('button', { name: /^מחיקת הטיוטה/ })[0] as HTMLElement);
+    expect(within(list).getByText('למחוק את הטיוטה ⁨plan⁩?')).toBeTruthy();
+    fireEvent.click(within(list).getByRole('button', { name: 'כן, למחוק' }));
+    await waitFor(() => expect(within(list).getAllByRole('link')).toHaveLength(1));
+    expect(await plans.drafts()).toHaveLength(1);
+
+    fireEvent.click(within(list).getByRole('link'));
+    await screen.findByRole('heading', PLAN_H1);
+    fireEvent.click(screen.getByRole('button', { name: 'לפריט הבא' }));
+    fireEvent.click(screen.getByRole('button', { name: 'נכון כך' }));
+    fireEvent.click(screen.getByRole('button', { name: 'הפעלת התפריט' }));
+    await screen.findByRole('heading', { name: /התפריט הפעיל/ });
+
+    fireEvent.click(screen.getByRole('button', { name: 'מחיקת התפריט' }));
+    expect(screen.getByText(/אם היה לפניו תפריט אחר, הוא יחזור להיות בתוקף/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'כן, למחוק' }));
+    expect(await screen.findByText(/עוד אין תפריט פעיל/)).toBeTruthy();
+    expect(await plans.forDay()).toBeNull();
   });
 });

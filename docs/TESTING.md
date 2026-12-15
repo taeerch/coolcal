@@ -55,7 +55,7 @@
 2. `persist()` shows granted in Settings (DAT-6).
 3. Force-quit right after logging → the entry is still there (NFR-5).
 4. Update flow: deploy a new version → the "update available" banner → reload → data intact.
-5. Import the plan PDF from Files → OCR completes; review screen usable one-handed.
+5. Import the plan PDF from Files → OCR completes; the draft (shown as the menu, DL-74) usable one-handed.
 6. Encrypted backup to Files → delete website data → restore → everything back (NFR-15).
 7. Dietitian report → share sheet → PDF opens correctly in WhatsApp/Files; CSV in Excel.
 8. Hebrew and English, Dynamic Type at 200%, VoiceOver labels.

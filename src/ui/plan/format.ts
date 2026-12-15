@@ -1,5 +1,5 @@
 /** How plan quantities and constraints read on screen (PLN-12): as written, never converted. */
-import type { Constraint, OptionPart } from '../../domain/plan/plan';
+import type { Constraint, OptionPart, PlanOption } from '../../domain/plan/plan';
 import type { Amount, Quantity } from '../../domain/units/quantity';
 import type { MessageKey } from '../i18n/messages';
 
@@ -42,4 +42,14 @@ export function formatConstraint(c: Constraint, t: T): string {
   if (c.kind === 'frequency')
     return t(c.per === 'week' ? 'constraint.perWeek' : 'constraint.perDay', { times: c.times });
   return c.text;
+}
+
+/** One option as a line of the plan: its parts joined with "+", then its limits; "(empty)" for a new one. */
+export function formatOption(option: PlanOption, t: T, num: Num): string {
+  const parts = option.parts
+    .map((p) => formatPart(p, t, num).trim())
+    .filter((s) => s !== '')
+    .join(' + ');
+  if (!parts) return t('plan.emptyOption');
+  return [parts, ...option.constraints.map((c) => `(${formatConstraint(c, t)})`)].join(' ');
 }

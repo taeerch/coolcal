@@ -1,8 +1,10 @@
-// Draft edits for the review screen (PLN-1, PLN-10, IMP-6). Synthetic content only.
+// Draft edits for the plan editor (PLN-1, PLN-10, IMP-6, DL-74). Synthetic content only.
 import { describe, expect, it } from 'vitest';
 import {
   confirmFields,
   editOption,
+  firstFlagged,
+  locateOption,
   newMeal,
   optionConfidence,
   removeAt,
@@ -78,5 +80,15 @@ describe('plan edits', () => {
     const meal = newMeal('k', 'Snack', 'c', 'o');
     expect(meal.components[0]?.options[0]?.parts[0]?.foodText).toBe('');
     expect(removeAt([1, 2, 3], 1)).toEqual([1, 3]);
+  });
+
+  it('DL-74: finds an option by key, and the next one to look at (missing before uncertain)', () => {
+    const ts = templates();
+    expect(locateOption(ts, 'o2')).toEqual({ t: 0, m: 0, c: 0, o: 1 });
+    expect(locateOption(ts, 'nope')).toBeUndefined();
+    expect(firstFlagged(ts)).toBe('o1');
+    const first = editOption(ts, { t: 0, m: 0, c: 0, o: 0 }, (o) => confirmFields(o));
+    expect(firstFlagged(first)).toBe('o2');
+    expect(firstFlagged(editOption(first, { t: 0, m: 0, c: 0, o: 1 }, (o) => confirmFields(o)))).toBeUndefined();
   });
 });

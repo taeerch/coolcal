@@ -1,9 +1,9 @@
 import { useCallback } from 'react';
-import { Link, Route, Switch, useLocation } from 'wouter';
+import { Link, Redirect, Route, Switch, useLocation } from 'wouter';
 import { useI18n } from '../i18n/I18nProvider';
 import type { MessageKey } from '../i18n/messages';
 import { Backup } from '../screens/Backup';
-import { PlanReview } from '../plan/PlanReview';
+import { PlanDraft } from '../plan/PlanDraft';
 import { PlanScreen } from '../plan/PlanScreen';
 import { Settings } from '../screens/Settings';
 import { useQuery, useServices } from './services';
@@ -86,7 +86,9 @@ export function App() {
           <Route path="/plan">
             <PlanScreen />
           </Route>
-          <Route path="/plan/review/:id">{(params) => <PlanReview versionId={params.id} />}</Route>
+          <Route path="/plan/draft/:id">{(params) => <PlanDraft versionId={params.id} />}</Route>
+          {/* The address before DL-74, in case a page is still open on it */}
+          <Route path="/plan/review/:id">{(params) => <Redirect to={`/plan/draft/${params.id}`} replace />}</Route>
           {TABS.filter((tab) => tab.path !== '/plan').map((tab) => (
             <Route key={tab.path} path={tab.path}>
               <Placeholder title={tab.label} />

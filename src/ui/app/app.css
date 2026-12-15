@@ -290,15 +290,13 @@ button.danger {
   font-weight: 700;
   color: #5a3a00;
 }
-/* ---- Plan and review (PLN-1, IMP-5, IMP-6) ---- */
-.screen.plan,
-.screen.review {
+/* ---- Plan, drafts and editing (PLN-1, IMP-5, IMP-6, DL-74) ---- */
+.screen.plan {
   display: flex;
   flex-direction: column;
   gap: 14px;
   max-inline-size: 640px;
 }
-.screen.review h1,
 .screen.plan h1 {
   margin: 0;
 }
@@ -411,66 +409,6 @@ button.small {
   font: inherit;
   font-size: 1.3rem;
 }
-.template {
-  margin-block-end: 14px;
-}
-.meal {
-  border-block-start: 1px solid var(--line);
-  padding-block-start: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.meal > summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-block-size: 44px;
-  font-weight: 700;
-  font-size: 1.1rem;
-  cursor: pointer;
-}
-.meal[open] > summary {
-  margin-block-end: 8px;
-}
-.item {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  margin-block: 8px;
-  border-radius: 12px;
-  background: var(--ground);
-}
-.item-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.item-head h3 {
-  margin: 0;
-  font-size: 1rem;
-}
-.option {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-inline-start-width: 4px;
-  border-radius: 10px;
-  background: var(--surface);
-}
-.option.uncertain {
-  border-inline-start-color: #c98a00;
-}
-.option.missing {
-  border-inline-start-color: var(--danger);
-}
-.option-title {
-  font-weight: 600;
-}
 .part {
   display: flex;
   flex-direction: column;
@@ -495,14 +433,6 @@ button.small {
   margin: 0;
   color: var(--muted);
   font-size: 0.85rem;
-}
-.qty > summary {
-  min-block-size: 44px;
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  color: var(--accent);
-  font-weight: 600;
 }
 .qty-editor {
   display: flex;
@@ -532,10 +462,116 @@ button.small {
   margin-block-start: 10px;
   border: 1px solid var(--line);
 }
-.meal-view h3 {
-  margin-block: 8px 4px;
-  font-size: 1rem;
-}
 details > summary {
   cursor: pointer;
+}
+.title-line,
+.template-line,
+.meal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.edit-button {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--accent);
+  font: inherit;
+  font-size: 1.1rem;
+}
+.edit-button[aria-expanded='true'] {
+  border-color: var(--accent);
+}
+.plan-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.meal-view {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: 6px;
+}
+.meal-head h3 {
+  margin-block: 6px;
+  font-size: 1.05rem;
+}
+.meal-head .inline-editor,
+.template-line .inline-editor {
+  flex-basis: 100%;
+}
+.items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.items > li + li {
+  padding-block-start: 8px;
+  border-block-start: 1px dashed #c9d0cb;
+}
+.item-line {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  line-height: 1.4;
+}
+.option-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 44px;
+  padding-block: 6px;
+  padding-inline: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--ground);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+}
+.option-chip[aria-expanded='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.option-chip.uncertain {
+  border-inline-start: 4px solid #c98a00;
+}
+.option-chip.missing {
+  border-inline-start: 4px solid var(--danger);
+}
+.or {
+  color: var(--muted);
+}
+.inline-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-block: 8px;
+  padding: 12px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.option-editor .badge {
+  align-self: flex-start;
+  margin: 0;
+}
+.draft-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-block-end: 8px;
+  border-block-end: 1px solid var(--line);
+}
+.draft-row:last-child {
+  border-block-end: 0;
 }
