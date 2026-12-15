@@ -204,7 +204,7 @@ Requirement IDs are stable and are referenced by tests and ADRs.
 
 | ID | Requirement | Pri |
 |---|---|---|
-| HYD-1 | One tap adds the default serving: a **150 ml glass** (owner, 2026-12-14), shown as a **glass icon without text** (with an accessible label). The size is configurable and more presets are allowed. | M |
+| HYD-1 | One tap adds the default serving: a **250 ml glass** (owner, 2026-12-15; was 150 ml, DL-48), shown as a **glass icon without text** (with an accessible label). The size is configurable and more presets are allowed. | M |
 | HYD-2 | A **"−" button next to the glass** removes one glass **after a confirmation dialog** (owner, 2026-12-14). Custom amounts, and editing or deleting entries from the day's water list. | M |
 | HYD-3 | Daily total shown in litres, with an optional target and progress. | M |
 | COF-1 | One tap logs a cup. Coffee types and serving sizes are configurable. | M |
@@ -306,7 +306,7 @@ As a user, I want to tick off what I ate in seconds.
 - Given a plan with no explicit targets and a protein component whose options give 30–40 g protein, then the plan-derived protein target shows as a range that includes 30–40 g for that component, labelled "Plan-derived".
 
 **US-8 Water** *(HYD-1…HYD-3)*
-- Given the 150 ml default, when I tap the glass icon 8 times, then the day total reads 1.20 L. When I tap "−" and confirm, it reads 1.05 L; when I tap "−" and cancel, it stays 1.20 L. "−" is disabled at 0.
+- Given the 250 ml default, when I tap the glass icon 8 times, then the day total reads 2.00 L. When I tap "−" and confirm, it reads 1.75 L; when I tap "−" and cancel, it stays 1.20 L. "−" is disabled at 0.
 
 **US-9 Coffee with milk** *(COF-2)*
 - When I log a cappuccino with 100 ml milk, then exactly one coffee entry and one linked nutrition entry exist, and deleting the coffee entry deletes the linked entry too.

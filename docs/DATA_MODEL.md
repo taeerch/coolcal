@@ -88,7 +88,7 @@ Conversion rules (NUT-4): g ↔ ml only with an explicit density; a piece or hou
 |---|---|---|
 | `UserProfile` | `birthYearMonth?`, `heightCm?`, `units: 'metric'\|'imperial'`, `locale: 'he'\|'en'`, `weekStart: 0..6` (default Sunday), `dayStartHour` (default 4) | One record in v1. The onboarding weight and waist become the first `Measurement`s (PRO-2). |
 | `GoalChange` | `goal: 'cut'\|'maintain'\|'bulk'`, `effectiveFrom: DiaryDay` | Append-only history (PRO-3). |
-| `Settings` | water presets (default glass 150 ml), coffee types, backup reminder days (default 7), last backup instant, coffee-counts-as-water (default false), measurement intervals (7 / 14 days) | |
+| `Settings` | water presets (default glass 250 ml, DL-48), coffee types, backup reminder days (default 7), last backup instant, coffee-counts-as-water (default false), measurement intervals (7 / 14 days) | |
 
 ### 4.2 Food catalogue (NUT-*)
 

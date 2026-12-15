@@ -4,6 +4,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 
 ## [Unreleased]
 ### Changed
+- Default water glass is now 250 ml instead of 150 ml (owner, HYD-1, DL-48).
 - Owner review of the prototype: Today is a ✓ checklist with no "complete meal" action (CHK-6, DL-40); charts run left → right (DL-39); water glass 150 ml shown as an icon (HYD-1); "eaten out" is a checkbox next to lunch only (CHK-14); no global undo, water "−" with confirmation (CHK-10, HYD-2, DL-42).
 
 ### Added

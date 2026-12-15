@@ -380,7 +380,7 @@
 <a id="dl-42"></a>
 ## DL-42 Undo: a global button, or reversing each action in place
 - **Problem:** the prototype had an "undo last action" button. On a checklist it is redundant (tapping again reverses a checkmark), and it isn't obvious *which* action it undoes. The water counter was the one place without a natural way back.
-- **Decision (owner, 2026-12-14):** no global undo. Each action is reversed where it was made: tap the checkmark again, untick "skip" or "eaten out". Water gets a **"−" button next to the glass that asks for confirmation** before removing 150 ml.
+- **Decision (owner, 2026-12-14):** no global undo. Each action is reversed where it was made: tap the checkmark again, untick "skip" or "eaten out". Water gets a **"−" button next to the glass that asks for confirmation** before removing one glass.
 - **Why the confirmation only on "−":** adding water is harmless and frequent; removing is rare, and a mis-tap on "−" would silently lower the day's total.
 - **In one sentence:** "Every action is reversed where it happened; only the one destructive shortcut asks first."
 - **Status:** decided. **Links:** CHK-10, HYD-2, US-8.
@@ -432,3 +432,12 @@
 - **In one sentence:** "Cloudflare moved static sites from Pages to Workers; we followed with a 10-line config and kept the same security headers."
 - **Verified (2026-12-14):** all security headers arrive on every path; `/index.html` gets a 307 to `/`, but the precached copy is clean (`redirected: false`), so DL-25 does not recur; headless Edge opens all four tabs offline with no errors; the owner installed the app on her iPhone and it opens from the Home Screen. Per-version preview addresses are turned off.
 - **Status:** decided and verified. **Links:** ADR 0002, T10, T14, DL-19, DL-25.
+
+## DL-48 Water glass size: 150 ml or 250 ml
+- **Problem:** the prototype review set the default glass to 150 ml (HYD-1). On 2026-12-15 the owner asked for each glass to count as 250 ml.
+- **Options:** (a) keep 150 ml; (b) 250 ml default; (c) ask for the amount on every tap.
+- **Decision (owner, 2026-12-15):** (b), 250 ml per tap. The size stays a setting (HYD-1), so it can change again without code changes.
+- **Why:** the owner's choice. Changing the default (instead of asking each time) keeps water at one tap per glass.
+- **Trade-off:** smaller drinks are over-counted unless a custom amount is entered (post-MVP, HYD-2).
+- **In one sentence:** "One tap is one glass, and the owner set a glass to 250 ml."
+- **Status:** decided. **Links:** HYD-1, US-8, DL-42.

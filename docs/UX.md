@@ -58,7 +58,7 @@ Body → due banner → enter weight (device preselected) → banner clears.
 | Diff list | Plan | Changed / added / removed, with text labels (not colour only) |
 | Line chart (in-house SVG) | Body | One series per device, solid vs dashed, text alternative |
 | Due banner | Body (and Today later) | Link to the matching entry form |
-| Water buttons | Today | Glass icon (add 150 ml) and "−" (remove one, **confirmation dialog**), 52 pt each, with `aria-label`s; "−" disabled at 0 |
+| Water buttons | Today | Glass icon (add 250 ml) and "−" (remove one, **confirmation dialog**), 52 pt each, with `aria-label`s; "−" disabled at 0 |
 | Confirmation dialog | Today (water) | `role="alertdialog"`; the destructive action is labelled "remove", with "cancel" beside it |
 | Primary / secondary button, text field | Everywhere | 44–48 pt high |
 
@@ -80,6 +80,6 @@ Light neutral ground, dark ink text, **one teal accent** for actions and "done",
 ## 7. Owner decisions on the prototype (2026-12-14)
 1. **No "complete meal" button.** Today is a checklist with checkmarks (DL-40).
 2. **Charts run left → right** (oldest on the left) in both languages (DL-39).
-3. **Water:** a 150 ml glass, shown as a glass icon without text (HYD-1).
+3. **Water:** a 250 ml glass (was 150 ml; changed by the owner on 2026-12-15, DL-48), shown as a glass icon without text (HYD-1).
 4. **Eaten out:** a checkbox next to the lunch title only, not a separate screen (CHK-14, DL-37).
 5. **No "undo last action" button.** Tapping again reverses a checkmark. Water has a "−" with confirmation (DL-42).

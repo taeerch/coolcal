@@ -27,7 +27,7 @@
 | US-5 Partial/substitution | CHK-3, CHK-4 | Unit + E2E | ½ of 150 g = 75 g and linear nutrients; `substitution` flag |
 | US-6 Trustworthy numbers | NUT-3…NUT-6 | Unit | `null` fibre → "≥ X (incomplete)"; ml with no density blocked; raw profiles hidden |
 | US-7, US-7a Targets | PLN-8, DSH-3, DSH-6 | Unit + Component | Range/ideal status; source labels; `partial` flag |
-| US-8 Water | HYD-1…HYD-3 | Unit + E2E | 8 × 150 ml = 1.20 L; "−" + confirm → 1.05 L; cancel changes nothing; "−" disabled at 0; both icon buttons have accessible labels |
+| US-8 Water | HYD-1…HYD-3 | Unit + E2E | 8 × 250 ml = 2.00 L; "−" + confirm → 1.75 L; cancel changes nothing; "−" disabled at 0; both icon buttons have accessible labels |
 | US-9 Coffee | COF-2 | Integration | One coffee + one linked entry; deleting cascades in the same transaction |
 | US-10 Workouts | WRK-2, WRK-3 | Unit | Counts A/B/rest/no data |
 | US-11 Measurements | BOD-1…BOD-4, BOD-7 | Unit + E2E | Due banners at 7/14 days; two separate series; "too few measurements" |
