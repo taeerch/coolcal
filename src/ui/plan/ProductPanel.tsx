@@ -5,7 +5,8 @@
  * ("up to N kcal", "preferably at least N g protein").
  */
 import { useEffect, useState } from 'react';
-import type { FoodSearch as FoodSearchResult, FoodView } from '../../application/usecases/foods';
+import type { FoodView } from '../../application/usecases/foods';
+import { FoodSearch } from '../food/FoodSearch';
 import {
   checkConstraint,
   foodName,
@@ -128,96 +129,6 @@ export function PartProduct(props: {
           {t('food.fromLabel')}
         </button>
       </div>
-    </div>
-  );
-}
-
-/**
- * Search the user's foods and the national nutrition database (NUT-8). It starts from the item's own words as a
- * suggestion; nothing is linked until the user taps a food (IMP-7: the user confirms every match).
- */
-function FoodSearch(props: { initial: string; current?: Id; onChoose: (id: Id) => void }) {
-  const { t, num, locale } = useI18n();
-  const { foods } = useServices();
-  const [query, setQuery] = useState(props.initial);
-  const [result, setResult] = useState<FoodSearchResult | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    const timer = setTimeout(() => {
-      void foods.search(query, 6).then((r) => {
-        if (live) setResult(r);
-      });
-    }, 150);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [foods, query]);
-
-  const chooseReference = async (code: string) => {
-    setBusy(true);
-    const copied = await foods.useReference(code);
-    setBusy(false);
-    if (copied.ok) props.onChoose(copied.value.food.id);
-  };
-  const kcalLine = (kcal: number | null | undefined, unit: 'g' | 'ml') =>
-    t(unit === 'ml' ? 'food.kcalPer100ml' : 'food.kcalPer100g', {
-      kcal: typeof kcal === 'number' ? num(Math.round(kcal)) : '?',
-    });
-  const mine = result?.mine.filter((v) => v.food.id !== props.current) ?? [];
-  const reference = result?.reference ?? [];
-  const searched = result !== null && query.trim() !== '';
-
-  return (
-    <div className="food-search">
-      <TextField label={t('food.search')} placeholder={t('food.searchExample')} value={query} onChange={setQuery} />
-      {mine.length > 0 && (
-        <>
-          <p className="list-heading">{t('food.mine')}</p>
-          <ul className="food-results">
-            {mine.map((v) => (
-              <li key={v.food.id}>
-                <button type="button" onClick={() => props.onChoose(v.food.id)}>
-                  <span>{foodName(v.food)}</span>
-                  <span className="muted">
-                    {kcalLine(
-                      scaleNutrients(v.profile.nutrients, v.profile.basis.quantity, 100)['energyKcal'],
-                      v.profile.basis.unit,
-                    )}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {reference.length > 0 && (
-        <>
-          <p className="list-heading">{t('food.reference')}</p>
-          <ul className="food-results">
-            {reference.map((f) => (
-              <li key={f.code}>
-                <button type="button" disabled={busy} onClick={() => void chooseReference(f.code)}>
-                  <span>{f.he}</span>
-                  <span className="muted">
-                    {kcalLine(f.nutrients['energyKcal'], 'g')}
-                    {(f.state === 'raw' || f.state === 'dry') && (
-                      <span className="badge uncertain">{t('food.beforeCooking')}</span>
-                    )}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {searched && mine.length === 0 && reference.length === 0 && <p className="muted">{t('food.noResults')}</p>}
-      {result && result.attribution === null && <p className="muted">{t('food.referenceUnavailable')}</p>}
-      {result?.attribution && reference.length > 0 && (
-        <p className="muted small-print">{result.attribution[locale === 'en' ? 'en' : 'he']}</p>
-      )}
     </div>
   );
 }

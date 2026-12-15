@@ -14,6 +14,8 @@ import {
   otherEntries,
   outsidePlan,
   type MealState,
+  additions,
+  substitutions,
 } from '../../domain/diary/diary';
 import { roundNutrient, sumNutrients } from '../../domain/nutrition/nutrients';
 import type { Component, Meal, PlanOption } from '../../domain/plan/plan';
@@ -21,6 +23,7 @@ import { addDays, type DiaryDay } from '../../domain/shared/diaryDay';
 import { hasStepper, replacesCheckbox } from '../../domain/units/stepper';
 import { useQuery, useServices } from '../app/services';
 import { WaterCard } from './WaterCard';
+import { AddFoodButton, OutsideRow, SnacksCard } from './OutsidePlan';
 import { useI18n } from '../i18n/I18nProvider';
 import type { MessageKey } from '../i18n/messages';
 import { formatAmount, formatOption, formatPart, formatQuantity } from '../plan/format';
@@ -119,6 +122,7 @@ export function Today() {
       {view.status === 'error' && <p role="alert">{t('error.generic')}</p>}
       {data && <WaterCard day={data.day} />}
       {data && <DayBody view={data} />}
+      {data && <SnacksCard day={data.day} entries={data.entries} />}
     </section>
   );
 }
@@ -204,6 +208,22 @@ function MealCard({ meal, state, view }: { meal: Meal; state: MealState; view: D
         meal.components.map((component) => (
           <ComponentRows key={component.key} meal={meal} component={component} view={view} />
         ))}
+      {!hidden && (
+        <>
+          {additions(view.entries, meal.key).length > 0 && (
+            <ul className="plain-list">
+              {additions(view.entries, meal.key).map((e) => (
+                <OutsideRow key={e.id} day={view.day} entry={e} prefix="+" />
+              ))}
+            </ul>
+          )}
+          <AddFoodButton
+            day={view.day}
+            target={{ kind: 'meal', mealKey: meal.key }}
+            label={t('today.add.mealButton')}
+          />
+        </>
+      )}
       {(nothingLogged || state === 'skipped') && state !== 'eatenOut' && (
         <button type="button" className="link-button" onClick={() => void diary.toggleSkip(view.day, meal.key)}>
           {state === 'skipped' ? t('today.unskip') : t('today.skip')}
@@ -213,30 +233,130 @@ function MealCard({ meal, state, view }: { meal: Meal; state: MealState; view: D
   );
 }
 
+/**
+ * A "choose one" item with several options is one row with a picker (owner, DL-91): the option chosen last
+ * comes first, and the list holds the plan's options and the user's alternatives. Once something is logged, the
+ * logged rows are shown; "change or add" opens the full list for a swap or an extra (DL-81). Other items list
+ * all their options.
+ */
 function ComponentRows({ meal, component, view }: { meal: Meal; component: Component; view: DayView }) {
   const { t } = useI18n();
   // Once the item's portion is logged, its other options are greyed: still there for an extra (owner, DL-81).
   const use = componentUse(component, mealEntries(view.entries, meal.key));
+  const instead = substitutions(view.entries, meal.key, component.key);
+  const [expanded, setExpanded] = useState(false);
+  const remembered = view.lastChoices.get(`${meal.key}/${component.key}`);
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const picker = component.selection.kind === 'chooseOne' && component.options.length > 1;
+  const logged = component.options.filter((o) => optionEntries(view.entries, component.key, o.key).length > 0);
+  const nothing = logged.length === 0 && instead.length === 0;
+  const selected =
+    component.options.find((o) => o.key === picked) ??
+    component.options.find((o) => o.key === remembered) ??
+    component.options.find((o) => o.key === component.defaultOptionKey) ??
+    component.options[0];
+
+  const row = (option: PlanOption, pick?: ReactNode) => (
+    <OptionRow
+      option={option}
+      view={view}
+      done={use.full}
+      extra={use.extra.has(option.key)}
+      refTo={{ mealKey: meal.key, componentKey: component.key, optionKey: option.key }}
+      {...(pick !== undefined && { picker: pick })}
+    />
+  );
+
+  let rows: ReactNode;
+  if (!picker || expanded) {
+    rows = component.options.map((option, i) => (
+      <div key={option.key}>
+        {i > 0 && <p className="or-line">{t('plan.or')}</p>}
+        {row(option)}
+      </div>
+    ));
+  } else if (nothing && selected) {
+    rows = row(
+      selected,
+      <OptionPicker
+        label={component.label ?? meal.name}
+        options={component.options}
+        value={selected.key}
+        onChange={setPicked}
+      />,
+    );
+  } else {
+    rows = logged.map((option) => <div key={option.key}>{row(option)}</div>);
+  }
+
   return (
     <div className="check-item">
       {component.label && <p className="item-label">{component.label}</p>}
-      {component.options.map((option, i) => (
-        <div key={option.key}>
-          {i > 0 && <p className="or-line">{t('plan.or')}</p>}
-          <OptionRow
-            option={option}
-            view={view}
-            done={use.full}
-            extra={use.extra.has(option.key)}
-            refTo={{ mealKey: meal.key, componentKey: component.key, optionKey: option.key }}
+      {rows}
+      {instead.length > 0 && (
+        <ul className="plain-list">
+          {instead.map((e) => (
+            <OutsideRow key={e.id} day={view.day} entry={e} prefix={t('today.insteadPrefix')} />
+          ))}
+        </ul>
+      )}
+      <div className="item-links">
+        {picker && (expanded || !nothing) && (
+          <button type="button" className="link-button small-print" onClick={() => setExpanded(!expanded)}>
+            {expanded ? t('today.pick.collapse') : t('today.pick.expand')}
+          </button>
+        )}
+        {!use.full && (
+          <AddFoodButton
+            day={view.day}
+            target={{ kind: 'instead', mealKey: meal.key, componentKey: component.key }}
+            label={t('today.add.insteadButton')}
+            className="link-button small-print"
+            onAlternative={setPicked}
           />
-        </div>
-      ))}
+        )}
+      </div>
     </div>
   );
 }
 
-function OptionRow(props: { option: PlanOption; view: DayView; refTo: OptionRef; done: boolean; extra: boolean }) {
+/** The list of an item's options: the plan's, then the user's own, marked (DL-91). */
+function OptionPicker(props: {
+  label: string;
+  options: readonly PlanOption[];
+  value: string;
+  onChange: (key: string) => void;
+}) {
+  const { t, num } = useI18n();
+  return (
+    // The option's text stays whole in the row; this chip opens the phone's own list over it.
+    <span className="option-picker">
+      <span aria-hidden="true">{t('today.pick.chip', { n: props.options.length })}</span>
+      <select
+        aria-label={t('today.pick.label', { item: props.label })}
+        value={props.value}
+        onChange={(e) => props.onChange(e.target.value)}
+      >
+        {props.options.map((o) => (
+          <option key={o.key} value={o.key}>
+            {formatOption(o, t, num)}
+            {o.addedOn ? ` · ${t('today.addedByYou')}` : ''}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+}
+
+function OptionRow(props: {
+  option: PlanOption;
+  view: DayView;
+  refTo: OptionRef;
+  done: boolean;
+  extra: boolean;
+  /** The item's picker, next to the option's text (DL-91) */
+  picker?: ReactNode;
+}) {
   const { option, view, refTo } = props;
   const { t, num } = useI18n();
   const { diary } = useServices();
@@ -273,8 +393,22 @@ function OptionRow(props: { option: PlanOption; view: DayView; refTo: OptionRef;
     );
   }
 
+  const label = (
+    <span className="check-text">
+      {text}
+      {option.addedOn && (
+        <>
+          {' '}
+          <span className="muted">· {t('today.addedByYou')}</span>
+        </>
+      )}
+    </span>
+  );
+
   return (
-    <div className={`check-row${checked ? ' checked' : props.done ? ' used-up' : ''}`}>
+    <div
+      className={`check-row${checked ? ' checked' : props.done ? ' used-up' : ''}${props.picker ? ' with-picker' : ''}`}
+    >
       {checkbox ? (
         <button
           type="button"
@@ -286,16 +420,17 @@ function OptionRow(props: { option: PlanOption; view: DayView; refTo: OptionRef;
           <span className="box" aria-hidden="true">
             {checked ? '✓' : ''}
           </span>
-          <span className="check-text">{text}</span>
+          {label}
         </button>
       ) : (
         <span className="check-main static">
           <span className="box" aria-hidden="true">
             {checked ? '✓' : ''}
           </span>
-          <span className="check-text">{text}</span>
+          {label}
         </span>
       )}
+      {props.picker}
       {stepper && (
         <span className="stepper">
           <button

@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-non-null-assertion -- fixtures are defined in this file */
 import { describe, expect, it } from 'vitest';
 import {
+  addAlternative,
   confirmFields,
   editLinked,
   editOption,
@@ -19,6 +20,7 @@ import {
   twinsOf,
   type OptionAt,
 } from './edit';
+import type { DiaryDay } from '../shared/diaryDay';
 import type { DayTemplate, PlanOption } from './plan';
 
 const option = (key: string, confidence: Record<string, 'parsed' | 'uncertain' | 'missing'>): PlanOption => ({
@@ -130,6 +132,23 @@ describe('twins on other day types (DL-78), separate parts (DL-79), red marks (D
     expect(twinsOf(week(), { t: 0, m: 0, c: 0, o: 1 })).toEqual([{ t: 1, m: 0, c: 1, o: 1 }]);
     expect(twinsOf(week(), { t: 0, m: 1, c: 0, o: 0 })).toEqual([]); // same meal, different food
     expect(twinsOf(week(), { t: 0, m: 5, c: 0, o: 0 })).toEqual([]);
+  });
+
+  it('DL-91: an alternative goes at the end of the item, and of the same item on the other day types', () => {
+    const quinoa = { ...opt('n', part('quinoa')), addedOn: '2027-01-05' as DiaryDay };
+    const ts = addAlternative(week(), { templateKey: 'regular', mealKey: 'r1', componentKey: 'r1c0' }, quinoa)!;
+    const foods = (t: number, m: number, c: number) =>
+      ts[t]!.meals[m]!.components[c]!.options.map((o) => o.parts[0]!.foodText);
+    expect(foods(0, 0, 0)).toEqual(['rice', 'pasta', 'quinoa']);
+    expect(foods(1, 0, 1)).toEqual(['rice', 'pasta', 'quinoa']); // Friday's lunch has the same item
+    expect(foods(1, 0, 0)).toEqual(['bread']);
+    expect(foods(0, 1, 0)).toEqual(['soup']);
+    // A different item on the other day: only here.
+    const soup = addAlternative(week(), { templateKey: 'regular', mealKey: 'r2', componentKey: 'r2c0' }, quinoa)!;
+    expect(soup[1]!.meals[1]!.components[0]!.options).toHaveLength(1);
+    expect(addAlternative(week(), { templateKey: 'regular', mealKey: 'r1', componentKey: 'nope' }, quinoa)).toBe(
+      undefined,
+    );
   });
 
   it('an edit applies to the twins too, or only here', () => {

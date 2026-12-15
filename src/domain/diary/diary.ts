@@ -21,9 +21,13 @@ export interface MealRef {
   readonly mealKey: string;
 }
 
-/** The planned option and part an entry logs. */
-export interface PlanRef extends MealRef {
+/** The item of a meal a substitution stands in for (CHK-4). */
+export interface ComponentRef extends MealRef {
   readonly componentKey: string;
+}
+
+/** The planned option and part an entry logs. */
+export interface PlanRef extends ComponentRef {
   readonly optionKey: string;
   /** A composite option logs one entry per part (PLN-14) */
   readonly partIndex: number;
@@ -37,8 +41,11 @@ export interface DiaryEntry extends RecordMeta {
   /** The local clock offset when logged, for showing the time (US-13) */
   readonly tzOffsetMin: number;
   readonly kind: EntryKind;
-  /** A PlanRef for 'planned'; a MealRef for 'eatenOut' */
-  readonly plan?: PlanRef | MealRef;
+  /**
+   * A PlanRef for 'planned'; a ComponentRef for 'substitution'; a MealRef for 'eatenOut' and a food added to a
+   * meal; none for a food eaten outside meals (CHK-5, DL-90)
+   */
+  readonly plan?: PlanRef | ComponentRef | MealRef;
   readonly foodId?: Id;
   readonly profileId?: Id;
   /** Nutrients typed in by the user for an eaten-out meal (CHK-14) */
@@ -76,7 +83,9 @@ export type MealState =
 const live = <T extends { readonly deletedAt?: Instant }>(records: readonly T[]): T[] =>
   records.filter((r) => !r.deletedAt);
 
-const isPlanRef = (ref: PlanRef | MealRef | undefined): ref is PlanRef => ref !== undefined && 'componentKey' in ref;
+type AnyRef = PlanRef | ComponentRef | MealRef | undefined;
+const isPlanRef = (ref: AnyRef): ref is PlanRef => ref !== undefined && 'optionKey' in ref;
+const isComponentRef = (ref: AnyRef): ref is ComponentRef => ref !== undefined && 'componentKey' in ref;
 
 /** One tap logs the plan's amount; a range or a bound becomes its default number (CHK-2, DL-52). */
 export function loggedQuantity(prescribed: Quantity): Quantity {
@@ -117,8 +126,9 @@ export function mealEntries(entries: readonly DiaryEntry[], mealKey: string): Di
   return live(entries).filter((e) => e.plan?.mealKey === mealKey);
 }
 
+/** An item is done when one of its options is logged, or something was eaten instead (CHK-4). */
 const componentDone = (entries: readonly DiaryEntry[], component: Component) =>
-  entries.some((e) => isPlanRef(e.plan) && e.plan.componentKey === component.key);
+  entries.some((e) => isComponentRef(e.plan) && e.plan.componentKey === component.key);
 
 /**
  * A meal's state (CHK-7). `dayEnded`: the diary day is over; `dayHasEntries`: anything was logged that day.
@@ -165,7 +175,32 @@ export function componentUse(
     }
   const order = [...first].sort((a, b) => a[1].localeCompare(b[1])).map(([key]) => key);
   const n = allowed(component);
-  return { full: order.length >= n, extra: new Set(order.slice(n)) };
+  // Something eaten instead counts as the portion: the options are greyed, still open for an extra (DL-90).
+  const swapped = live(entries).some(
+    (e) => e.kind === 'substitution' && isComponentRef(e.plan) && e.plan.componentKey === component.key,
+  );
+  return { full: swapped || order.length >= n, extra: new Set(swapped ? order : order.slice(n)) };
+}
+
+/** Foods eaten instead of an item (CHK-4), oldest first. */
+export function substitutions(entries: readonly DiaryEntry[], mealKey: string, componentKey: string): DiaryEntry[] {
+  return live(entries).filter(
+    (e) =>
+      e.kind === 'substitution' &&
+      isComponentRef(e.plan) &&
+      e.plan.mealKey === mealKey &&
+      e.plan.componentKey === componentKey,
+  );
+}
+
+/** Foods added to a meal beyond its items (CHK-5). */
+export function additions(entries: readonly DiaryEntry[], mealKey: string): DiaryEntry[] {
+  return live(entries).filter((e) => e.kind === 'unplanned' && e.plan?.mealKey === mealKey);
+}
+
+/** Foods eaten outside meals: snacks (CHK-5). */
+export function snacks(entries: readonly DiaryEntry[]): DiaryEntry[] {
+  return live(entries).filter((e) => e.kind === 'unplanned' && !e.plan);
 }
 
 /** Live entries of the day that no meal of the given plan template accounts for (e.g. the plan changed). */
@@ -174,8 +209,28 @@ export function otherEntries(entries: readonly DiaryEntry[], meals: readonly Mea
     meals.flatMap((m) => m.components.flatMap((c) => c.options.map((o) => `${m.key}/${c.key}/${o.key}`))),
   );
   const mealKeys = new Set(meals.map((m) => m.key));
+  const componentKeys = new Set(meals.flatMap((m) => m.components.map((c) => `${m.key}/${c.key}`)));
   return live(entries).filter((e) => {
+    if (e.kind === 'unplanned') return e.plan !== undefined && !mealKeys.has(e.plan.mealKey); // snacks: own list
     if (e.kind === 'eatenOut') return !e.plan || !mealKeys.has(e.plan.mealKey);
+    if (e.kind === 'substitution')
+      return !isComponentRef(e.plan) || !componentKeys.has(`${e.plan.mealKey}/${e.plan.componentKey}`);
     return !isPlanRef(e.plan) || !keys.has(`${e.plan.mealKey}/${e.plan.componentKey}/${e.plan.optionKey}`);
   });
+}
+
+/**
+ * The option logged last for each item, by "mealKey/componentKey", for the item's picker on Today (owner, DL-91):
+ * the latest live planned entry by day, then by time.
+ */
+export function lastChoices(entries: readonly DiaryEntry[]): ReadonlyMap<string, string> {
+  const latest = new Map<string, { at: string; optionKey: string }>();
+  for (const e of live(entries)) {
+    if (e.kind !== 'planned' || !isPlanRef(e.plan)) continue;
+    const key = `${e.plan.mealKey}/${e.plan.componentKey}`;
+    const at = `${e.diaryDay}|${e.loggedAt}`;
+    const seen = latest.get(key);
+    if (!seen || at > seen.at) latest.set(key, { at, optionKey: e.plan.optionKey });
+  }
+  return new Map([...latest].map(([key, v]) => [key, v.optionKey]));
 }

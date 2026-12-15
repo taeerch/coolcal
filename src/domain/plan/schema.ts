@@ -68,6 +68,7 @@ const optionSchema = z.strictObject({
       confidence: z.record(z.string().max(50), confidence),
     })
     .optional(),
+  addedOn: day.optional(),
 });
 
 const componentSchema = z.strictObject({

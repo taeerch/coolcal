@@ -328,3 +328,103 @@ describe('diary use cases', () => {
     expect(await diary.toggleSkip(day, 'lunch')).toEqual({ ok: false, error: 'noPlan' });
   });
 });
+
+describe('foods outside the plan (CHK-4, CHK-5, DL-90)', () => {
+  const grams = (value: number) => ({ kind: 'amount', amount: { kind: 'exact', value }, unit: g }) as const;
+  const cups = (value: number) =>
+    ({
+      kind: 'amount',
+      amount: { kind: 'exact', value },
+      unit: { kind: 'household', id: 'cup', label: 'כוס' },
+    }) as const;
+
+  async function withRice() {
+    const s = await setup(true, true);
+    const rice = await s.foods.useReference('1'); // synthetic cooked rice, 130 kcal per 100 g, a cup = 160 g
+    if (!rice.ok) throw new Error('no rice');
+    return { ...s, riceId: rice.value.food.id };
+  }
+
+  it('CHK-4: a food eaten instead of an item is a substitution, with nutrients, and the item counts as done', async () => {
+    const { diary, riceId } = await withRice();
+    expect(
+      await diary.addFood(day, { kind: 'instead', mealKey: 'lunch', componentKey: 'grain' }, riceId, cups(1)),
+    ).toEqual({
+      ok: true,
+      value: undefined,
+    });
+    const [entry] = (await diary.day(day)).entries;
+    expect(entry).toMatchObject({
+      kind: 'substitution',
+      plan: { mealKey: 'lunch', componentKey: 'grain' },
+      foodName: 'אורז לבן, מבושל',
+      foodId: riceId,
+      nutrients: { energyKcal: 208 },
+    });
+    expect(entry?.plan && 'optionKey' in entry.plan).toBe(false);
+    expect(entry?.prescribed).toBeUndefined();
+  });
+
+  it('CHK-5: a food added to a meal, and one eaten outside meals (no plan needed for a snack)', async () => {
+    const { diary, riceId } = await withRice();
+    await diary.addFood(day, { kind: 'meal', mealKey: 'breakfast' }, riceId, grams(50));
+    await diary.addFood(day, { kind: 'snack' }, riceId, grams(100));
+    const entries = (await diary.day(day)).entries;
+    expect(entries.map((e) => [e.kind, e.plan?.mealKey ?? null, e.nutrients['energyKcal']])).toEqual([
+      ['unplanned', 'breakfast', 65],
+      ['unplanned', null, 130],
+    ]);
+    // A skip is cleared by a food added to that meal, as by a ticked item.
+    const plain = await setup(false);
+    const snackFood = await plain.foods.useReference('3');
+    if (!snackFood.ok) throw new Error('no food');
+    expect(await plain.diary.addFood(day, { kind: 'snack' }, snackFood.value.food.id, grams(15))).toEqual({
+      ok: true,
+      value: undefined,
+    });
+    expect(
+      await plain.diary.addFood(day, { kind: 'meal', mealKey: 'lunch' }, snackFood.value.food.id, grams(15)),
+    ).toEqual({
+      ok: false,
+      error: 'noPlan',
+    });
+  });
+
+  it('an amount that does not convert leaves nutrients unknown; nonsense, the future and unknown places are refused', async () => {
+    const { diary, riceId } = await withRice();
+    const spoons = { kind: 'amount', amount: { kind: 'exact', value: 2 }, unit: tbsp } as const;
+    await diary.addFood(day, { kind: 'snack' }, riceId, spoons);
+    expect((await diary.day(day)).entries[0]?.nutrients).toEqual({});
+    expect(await diary.addFood(day, { kind: 'snack' }, riceId, grams(-5))).toEqual({ ok: false, error: 'badAmount' });
+    expect(await diary.addFood('2027-01-06' as DiaryDay, { kind: 'snack' }, riceId, grams(5))).toEqual({
+      ok: false,
+      error: 'future',
+    });
+    const unknown = formatUuidV7(1, new Uint8Array(10)) as Id;
+    expect(await diary.addFood(day, { kind: 'snack' }, unknown, grams(5))).toEqual({ ok: false, error: 'noFood' });
+    expect(
+      await diary.addFood(day, { kind: 'instead', mealKey: 'lunch', componentKey: 'nope' }, riceId, grams(5)),
+    ).toEqual({
+      ok: false,
+      error: 'notInPlan',
+    });
+    expect(await diary.addFood(day, { kind: 'meal', mealKey: 'nope' }, riceId, grams(5))).toEqual({
+      ok: false,
+      error: 'notInPlan',
+    });
+  });
+
+  it('CHK-10: the amount can be changed later and the nutrients follow; planned entries are not changed here', async () => {
+    const { diary, riceId } = await withRice();
+    await diary.addFood(day, { kind: 'meal', mealKey: 'lunch' }, riceId, grams(100));
+    const [entry] = (await diary.day(day)).entries;
+    expect(await diary.setAmount(day, entry!.id, grams(200))).toEqual({ ok: true, value: undefined });
+    expect((await diary.day(day)).entries[0]).toMatchObject({ nutrients: { energyKcal: 260 } });
+    expect(await diary.setAmount(day, entry!.id, grams(0))).toEqual({ ok: false, error: 'badAmount' });
+    await diary.toggleOption(day, opt('breakfast', 'bread', 'slices'));
+    const planned = (await diary.day(day)).entries.find((e) => e.kind === 'planned');
+    expect(await diary.setAmount(day, planned!.id, grams(10))).toEqual({ ok: false, error: 'notFound' });
+    await diary.removeEntry(day, entry!.id);
+    expect(await diary.setAmount(day, entry!.id, grams(10))).toEqual({ ok: false, error: 'notFound' });
+  });
+});

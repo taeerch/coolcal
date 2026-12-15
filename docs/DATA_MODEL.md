@@ -125,6 +125,7 @@ interface Option {
   constraints: Constraint[];                   // PLN-13
   note?: string; footnote?: string;            // e.g. text of a "**" note (IMP-11)
   importInfo?: { sourceLine: string; confidence: Record<string, 'parsed' | 'uncertain' | 'missing'> }; // drafts only
+  addedOn?: DiaryDay;                          // added by the user on Today as an alternative (PLN-16, DL-91)
 }
 interface OptionPart { foodText: string; foodId?: Id; quantity: Quantity; attributes?: { fatPercent?: number } }
 type Constraint =
@@ -155,7 +156,7 @@ type TargetSet = Partial<Record<'energyKcal' | 'protein' | 'carbohydrate' | 'fat
 
 | Entity | Key fields | Rules |
 |---|---|---|
-| `DiaryEntry` | `diaryDay`, `loggedAt: Instant`, `tzOffsetMin`, `kind: 'planned'\|'substitution'\|'unplanned'\|'eatenOut'`, `plan?: { versionId, templateKey, mealKey, componentKey, optionKey, partIndex }`, `foodId?`, `profileId?` (absent for `eatenOut`), `estimate?: true` (nutrients entered by the user for an eaten-out meal, CHK-14), `foodName` (snapshot), `prescribed?: Quantity` (snapshot), `actual: { quantity: Quantity; grams?: number; ml?: number }`, `fraction?: number`, `nutrients: NutrientValues` (**snapshot for the amount eaten**), `linkedCoffeeId?`, `note?` | The snapshot is computed once and never recomputed (NFR-6). A composite option creates one entry per part (PLN-14). Edit = new snapshot for the new amount from the **same** profile version. Delete = soft delete; undo clears `deletedAt` (CHK-10). |
+| `DiaryEntry` | `diaryDay`, `loggedAt: Instant`, `tzOffsetMin`, `kind: 'planned'\|'substitution'\|'unplanned'\|'eatenOut'`, `plan?: { versionId, templateKey, mealKey, componentKey?, optionKey?, partIndex? }` (all keys for `planned`; up to `componentKey` for a `substitution`; the meal only for `eatenOut` and a food added to a meal; absent for a snack, DL-90), `foodId?`, `profileId?` (absent for `eatenOut`), `estimate?: true` (nutrients entered by the user for an eaten-out meal, CHK-14), `foodName` (snapshot), `prescribed?: Quantity` (snapshot), `actual: { quantity: Quantity; grams?: number; ml?: number }`, `fraction?: number`, `nutrients: NutrientValues` (**snapshot for the amount eaten**), `linkedCoffeeId?`, `note?` | The snapshot is computed once and never recomputed (NFR-6). A composite option creates one entry per part (PLN-14). Edit = new snapshot for the new amount from the **same** profile version. Delete = soft delete; undo clears `deletedAt` (CHK-10). |
 | `MealStatus` | `diaryDay`, `planVersionId`, `mealKey`, `status: 'skipped'` | Only an **explicit** skip is stored. Everything else is **derived** (CHK-7): `not started` / `partial` / `complete` from planned entries; `eaten out` from an `eatenOut` entry; **`skipped (automatic)`** for a non-optional meal still unmarked after the day ended, in a day with at least one entry (counts as 0); `not needed` for an unmarked optional meal. A day with no entries at all is **no data**: not zero, excluded from averages. |
 | `DayRecord` | `diaryDay` (unique), `fullyLogged: boolean`, `note?` | CHK-9, CHK-12. |
 

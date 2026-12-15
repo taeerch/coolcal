@@ -151,9 +151,13 @@ export function PlanMenu(props: PlanMenuProps) {
                               {/* "missing" already has its badge */}
                               {problem !== undefined && problem !== 'missingField' && ' '}
                               {problem !== 'missingField' && <Reason code={problem} />}
+                              {option.addedOn && <span className="muted"> · {t('today.addedByYou')}</span>}
                             </button>
                           ) : (
-                            <span>{text}</span>
+                            <span>
+                              {text}
+                              {option.addedOn && <span className="muted"> · {t('today.addedByYou')}</span>}
+                            </span>
                           )}
                         </Fragment>
                       );

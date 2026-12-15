@@ -6,12 +6,16 @@ import type { Id } from '../shared/id';
 import type { Instant } from '../shared/instant';
 import {
   componentUse,
+  lastChoices,
   loggedQuantity,
   loggedValue,
   mealState,
   optionEntries,
   outsidePlan,
   otherEntries,
+  additions,
+  snacks,
+  substitutions,
   type DiaryEntry,
   type PlanRef,
 } from './diary';
@@ -112,13 +116,21 @@ describe('diary', () => {
     const gone = entry(5, { plan: ref('c9', 'o9') });
     const outElsewhere = entry(6, { kind: 'eatenOut', plan: { versionId: 'v' as Id, templateKey: 't', mealKey: 'x' } });
     const outHere = entry(7, { kind: 'eatenOut', plan: { versionId: 'v' as Id, templateKey: 't', mealKey: 'm' } });
-    // An unplanned entry has no plan reference.
+    // A snack has no plan reference: it has its own list (DL-90), not this one.
     const noPlan = Object.fromEntries(
       Object.entries(entry(8, { kind: 'unplanned' })).filter(([k]) => k !== 'plan'),
     ) as unknown as DiaryEntry;
+    const mealRef = (mealKey: string) => ({ versionId: 'v' as Id, templateKey: 't', mealKey });
+    const addedHere = entry(9, { kind: 'unplanned', plan: mealRef('m') });
+    const addedGone = entry(10, { kind: 'unplanned', plan: mealRef('x') });
+    const insteadHere = entry(11, { kind: 'substitution', plan: { ...mealRef('m'), componentKey: 'c2' } });
+    const insteadGone = entry(12, { kind: 'substitution', plan: { ...mealRef('m'), componentKey: 'c9' } });
     expect(
-      otherEntries([entry(1), gone, outElsewhere, outHere, noPlan as DiaryEntry], [meal()]).map((e) => e.id),
-    ).toEqual(['e5', 'e6', 'e8']);
+      otherEntries(
+        [entry(1), gone, outElsewhere, outHere, noPlan, addedHere, addedGone, insteadHere, insteadGone],
+        [meal()],
+      ).map((e) => e.id),
+    ).toEqual(['e5', 'e6', 'e10', 'e12']);
   });
 
   it('DL-76: an amount outside what the plan allows is a change; inside a range or a bound is not', () => {
@@ -164,9 +176,65 @@ describe('portion used up (owner, DL-81)', () => {
     expect(componentUse(component({ kind: 'chooseOne' }), logged)).toEqual({ full: true, extra: new Set(['o2']) });
   });
 
+  it('DL-90: a food eaten instead fills the item; every option logged after it is an extra', () => {
+    const instead = entry(6, {
+      kind: 'substitution',
+      plan: { versionId: 'v' as Id, templateKey: 't', mealKey: 'm', componentKey: 'c1' },
+    });
+    expect(componentUse(component({ kind: 'chooseOne' }), [instead])).toEqual({ full: true, extra: new Set() });
+    expect(componentUse(component({ kind: 'chooseOne' }), [instead, ...logged])).toEqual({
+      full: true,
+      extra: new Set(['o3', 'o2']),
+    });
+    expect(componentUse(component({ kind: 'chooseOne' }), [{ ...instead, deletedAt: at }]).full).toBe(false);
+  });
+
   it('choose n allows n; a free item is never full while an option is left', () => {
     expect(componentUse(component({ kind: 'chooseN', n: 2 }), logged)).toEqual({ full: true, extra: new Set() });
     expect(componentUse(component({ kind: 'chooseN', n: 3 }), logged).full).toBe(false);
     expect(componentUse(component({ kind: 'free' }), logged)).toEqual({ full: false, extra: new Set() });
+  });
+});
+
+describe('foods outside the plan (CHK-4, CHK-5, DL-90)', () => {
+  const mealRef = (mealKey: string) => ({ versionId: 'v' as Id, templateKey: 't', mealKey });
+  const snack = Object.fromEntries(
+    Object.entries(entry(1, { kind: 'unplanned' })).filter(([k]) => k !== 'plan'),
+  ) as unknown as DiaryEntry;
+  const added = entry(2, { kind: 'unplanned', plan: mealRef('m') });
+  const instead = entry(3, { kind: 'substitution', plan: { ...mealRef('m'), componentKey: 'c1' } });
+  const all = [snack, added, instead, entry(4), { ...added, id: 'e5' as Id, deletedAt: at }];
+
+  it('lists substitutions per item, additions per meal and snacks apart', () => {
+    expect(substitutions(all, 'm', 'c1').map((e) => e.id)).toEqual(['e3']);
+    expect(substitutions(all, 'm', 'c2')).toEqual([]);
+    expect(additions(all, 'm').map((e) => e.id)).toEqual(['e2']);
+    expect(snacks(all).map((e) => e.id)).toEqual(['e1']);
+  });
+
+  it('a substitution makes its item done for the meal state; an addition alone does not', () => {
+    expect(mealState(meal(), [instead], false, open)).toBe('partial');
+    expect(mealState(meal(), [added], false, open)).toBe('notStarted');
+  });
+});
+
+describe('the option chosen last, for the picker (owner, DL-91)', () => {
+  it('per item: the latest live planned entry, by day then time', () => {
+    const later = '2027-01-05T09:00:00.000Z' as Instant;
+    const choices = lastChoices([
+      entry(1, { plan: ref('c1', 'o1'), diaryDay: '2027-01-04' as DiaryDay, loggedAt: later }),
+      entry(2, { plan: ref('c1', 'o3'), diaryDay: '2027-01-05' as DiaryDay }),
+      entry(3, { plan: ref('c1', 'o4'), diaryDay: '2027-01-05' as DiaryDay, deletedAt: later }),
+      entry(4, { plan: ref('c2', 'o2') }),
+      entry(5, { plan: ref('c2', 'o5'), diaryDay: '2027-01-03' as DiaryDay }),
+      entry(6, {
+        kind: 'substitution',
+        plan: { versionId: 'v' as Id, templateKey: 't', mealKey: 'm', componentKey: 'c2' },
+      }),
+    ]);
+    expect([...choices]).toEqual([
+      ['m/c1', 'o3'],
+      ['m/c2', 'o2'],
+    ]);
   });
 });

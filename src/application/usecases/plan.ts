@@ -10,14 +10,18 @@ import {
   type DayTemplate,
   type Plan,
   type PlanProblem,
+  type PlanOption,
   type PlanSource,
   type PlanVersion,
   type TargetSet,
 } from '../../domain/plan/plan';
+import { foodName } from '../../domain/food/food';
+import { addAlternative } from '../../domain/plan/edit';
 import { diaryDayOf, type DiaryDay } from '../../domain/shared/diaryDay';
 import type { Id } from '../../domain/shared/id';
 import { toInstant } from '../../domain/shared/instant';
 import { err, ok, type Result } from '../../domain/shared/result';
+import { quantityProblems, type Quantity } from '../../domain/units/quantity';
 import type { ChangeBus } from '../changes';
 import type { Clock, IdGenerator, Repositories, UnitOfWork } from '../ports';
 
@@ -37,6 +41,9 @@ export interface DraftInput {
   readonly dayTemplates: readonly DayTemplate[];
   readonly targets?: TargetSet;
 }
+
+/** Why an alternative was not added: e.g. the day shown is under an older plan than today's. */
+export type AlternativeProblem = 'badAmount' | 'future' | 'noPlan' | 'notCurrent' | 'noFood' | 'notInPlan';
 
 export interface PlanForDay {
   readonly day: DiaryDay;
@@ -221,6 +228,60 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
       });
       if (id) bus.publish(['plan']);
       return id;
+    },
+
+    /**
+     * Adds a food as a new option of a plan item, kept in the menu (owner, DL-91): a new final version that copies
+     * the one in force, in force from `day` (keys stay, so what is logged keeps its place, DL-31). The same item on
+     * the other day types gets it too, and so does an open draft of the plan, so activating it later keeps it.
+     * Only for a day whose plan is still the one in force today.
+     */
+    async addAlternative(input: {
+      readonly day: DiaryDay;
+      readonly mealKey: string;
+      readonly componentKey: string;
+      readonly foodId: Id;
+      readonly quantity: Quantity;
+    }): Promise<Result<{ optionKey: string }, AlternativeProblem>> {
+      if (quantityProblems(input.quantity).length > 0) return err('badAmount');
+      const result = await uow.write(async (r): Promise<Result<{ optionKey: string }, AlternativeProblem>> => {
+        const current = await today(r);
+        if (input.day > current) return err('future');
+        const inForce = await planInForce(r, input.day);
+        if (!inForce?.template) return err('noPlan');
+        if ((await planInForce(r, current))?.version.id !== inForce.version.id) return err('notCurrent');
+        const food = await r.foods.getFood(input.foodId);
+        if (!food || food.deletedAt) return err('noFood');
+        const option: PlanOption = {
+          key: ids.next(),
+          parts: [{ foodText: foodName(food), foodId: food.id, quantity: input.quantity }],
+          constraints: [],
+          addedOn: input.day,
+        };
+        const where = { templateKey: inForce.template.key, mealKey: input.mealKey, componentKey: input.componentKey };
+        const templates = addAlternative(inForce.version.dayTemplates, where, option);
+        if (!templates) return err('notInPlan');
+        const at = now();
+        const versions = await r.plans.listVersions(inForce.version.planId);
+        const number = Math.max(...versions.map((v) => v.number)) + 1;
+        const copy = duplicateVersion(inForce.version, { id: ids.next(), createdAt: at, updatedAt: at }, number);
+        await r.plans.putVersion({ ...copy, status: 'final', dayTemplates: templates });
+        await r.plans.addActivation({
+          id: ids.next(),
+          userId: copy.userId,
+          createdAt: at,
+          updatedAt: at,
+          planVersionId: copy.id,
+          effectiveFrom: input.day,
+        });
+        for (const draft of versions.filter((v) => v.status === 'draft' && !v.deletedAt)) {
+          const edited = addAlternative(draft.dayTemplates, where, option);
+          if (edited) await r.plans.putVersion({ ...draft, dayTemplates: edited, updatedAt: at });
+        }
+        return ok({ optionKey: option.key });
+      });
+      if (result.ok) bus.publish(['plan']);
+      return result;
     },
 
     /** Throws away a draft that was never activated. */

@@ -47,6 +47,8 @@ export interface PlanOption {
   /** Text of a "**" footnote this option refers to (IMP-11) */
   readonly footnote?: string;
   readonly importInfo?: ImportInfo;
+  /** The day the user added it on Today as an alternative of its item, not from the plan (owner, DL-91) */
+  readonly addedOn?: DiaryDay;
 }
 
 export type Selection =

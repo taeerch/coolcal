@@ -4,7 +4,7 @@
  * A profile never changes; an edit is a new version (NUT-10), so diary snapshots keep the values they had.
  */
 import { sumNutrients, scaleNutrients, type NutrientValues } from '../nutrition/nutrients';
-import type { Constraint, OptionPart } from '../plan/plan';
+import type { Constraint, OptionPart, PlanOption } from '../plan/plan';
 import type { Id } from '../shared/id';
 import type { Instant } from '../shared/instant';
 import type { RecordMeta } from '../shared/record';
@@ -213,4 +213,50 @@ export function checkConstraint(
     return portion.complete ? 'under' : 'unknown';
   }
   return null;
+}
+
+// ---- Alternatives of the same calories (owner, DL-91) ----
+
+/**
+ * What a new alternative of a plan item is measured against: the plan's own options first (the first whose
+ * calories are known, every part linked to a food with values; else the first "up to N kcal", `capped`), then
+ * the user's alternatives. undefined: nothing known.
+ */
+export function calorieReference(
+  options: readonly PlanOption[],
+  profiles: ProfilesByFood,
+): { readonly optionKey: string; readonly kcal: number; readonly capped: boolean } | undefined {
+  const known = (list: readonly PlanOption[]) => {
+    for (const o of list) {
+      const n = optionNutrients(o.parts, profiles);
+      if (n.complete && n.kcal > 0) return { optionKey: o.key, kcal: n.kcal, capped: false };
+    }
+    for (const o of list)
+      for (const c of o.constraints)
+        if (c.kind === 'maxKcalPerItem' && c.kcal > 0) return { optionKey: o.key, kcal: c.kcal, capped: true };
+    return undefined;
+  };
+  return known(options.filter((o) => !o.addedOn)) ?? known(options.filter((o) => o.addedOn));
+}
+
+/**
+ * The amount of a food that has `kcal` calories, in grams or ml (its basis): steps of 5, or of 1 under 20.
+ * `atMost`: for an "up to N kcal" limit, rounded down so the amount stays within it. undefined when the food's
+ * calories are unknown or 0 (NUT-6).
+ */
+export function sameCalories(
+  profile: Pick<NutritionProfile, 'basis' | 'nutrients'>,
+  kcal: number,
+  atMost = false,
+): Quantity | undefined {
+  const perBasis = profile.nutrients['energyKcal'];
+  if (typeof perBasis !== 'number' || !(perBasis > 0) || !(kcal > 0)) return undefined;
+  const raw = (kcal / perBasis) * profile.basis.quantity;
+  const round = atMost ? Math.floor : Math.round;
+  const value = raw < 20 ? Math.max(1, round(raw)) : Math.max(5, round(raw / 5) * 5);
+  return {
+    kind: 'amount',
+    amount: { kind: 'exact', value },
+    unit: profile.basis.unit === 'ml' ? { kind: 'ml' } : { kind: 'g' },
+  };
 }

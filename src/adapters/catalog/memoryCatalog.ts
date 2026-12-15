@@ -44,4 +44,15 @@ export const SAMPLE_REFERENCE_FOODS: readonly ReferenceFood[] = [
       { label: 'כפית', amount: 5 },
     ],
   },
+  {
+    code: '4',
+    he: 'פרי לדוגמה',
+    en: 'Sample fruit',
+    nutrients: { energyKcal: 60, protein: 1, carbohydrate: 14, fat: 0.2, fiber: 2 },
+    state: 'asSold',
+    servings: [
+      { label: 'יחידה קטנה', amount: 100 },
+      { label: 'יחידה בינונית', amount: 150 },
+    ],
+  },
 ];

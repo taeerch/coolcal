@@ -2,9 +2,11 @@
  * Diary use cases for the Today checklist (CHK-1…CHK-15). Each write is one transaction and announces 'diary'.
  * Logging a planned option writes one entry per part (PLN-14) as a snapshot of the plan's food and amount
  * (NFR-6), with the linked food's nutrients (NUT-4). In a "choose one" item, another option is an extra (DL-81).
- * Removing is a soft delete.
+ * A food from the catalogue can be eaten instead of an item (CHK-4), added to a meal or eaten outside meals
+ * (CHK-5, DL-90). Removing is a soft delete.
  */
 import {
+  lastChoices,
   loggedQuantity,
   loggedValue,
   mealEntries,
@@ -12,11 +14,11 @@ import {
   type DiaryEntry,
   type MealStatus,
 } from '../../domain/diary/diary';
-import { nutrientsOf } from '../../domain/food/food';
+import { calorieReference, foodName, nutrientsOf, type NutritionProfile } from '../../domain/food/food';
 import type { NutrientValues } from '../../domain/nutrition/nutrients';
 import type { Component, Meal, OptionPart, PlanOption } from '../../domain/plan/plan';
-import type { Quantity } from '../../domain/units/quantity';
-import { diaryDayOf, type DiaryDay } from '../../domain/shared/diaryDay';
+import { quantityProblems, type Quantity } from '../../domain/units/quantity';
+import { addDays, diaryDayOf, type DiaryDay } from '../../domain/shared/diaryDay';
 import type { Id } from '../../domain/shared/id';
 import { toInstant } from '../../domain/shared/instant';
 import { err, ok, type Result } from '../../domain/shared/result';
@@ -42,7 +44,12 @@ export interface DayView {
   readonly entries: readonly DiaryEntry[];
   /** Meals skipped on purpose (CHK-6) */
   readonly skippedMeals: readonly string[];
+  /** The option logged last for each item in the two weeks before `day`, by "mealKey/componentKey" (DL-91) */
+  readonly lastChoices: ReadonlyMap<string, string>;
 }
+
+/** How far back Today looks for the option an item's picker starts at (DL-91). */
+const CHOICE_DAYS = 14;
 
 /** An option of the day's plan, by keys (DL-31). */
 export interface OptionRef {
@@ -51,7 +58,14 @@ export interface OptionRef {
   readonly optionKey: string;
 }
 
-export type DiaryProblem = 'noPlan' | 'notInPlan' | 'future' | 'mealHasEntries' | 'noStepper';
+export type DiaryProblem =
+  'noPlan' | 'notInPlan' | 'future' | 'mealHasEntries' | 'noStepper' | 'noFood' | 'badAmount' | 'notFound';
+
+/** Where a food from the catalogue goes: instead of an item, into a meal, or outside meals (CHK-4, CHK-5). */
+export type FoodTarget =
+  | { readonly kind: 'instead'; readonly mealKey: string; readonly componentKey: string }
+  | { readonly kind: 'meal'; readonly mealKey: string }
+  | { readonly kind: 'snack' };
 
 export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
   async function today(r: Repositories): Promise<DiaryDay> {
@@ -116,7 +130,7 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
    */
   async function nutrition(
     r: Repositories,
-    part: OptionPart,
+    part: Pick<OptionPart, 'foodId'>,
     quantity: Quantity,
   ): Promise<{ nutrients: NutrientValues; foodId?: Id; profileId?: Id }> {
     const food = part.foodId ? await r.foods.getFood(part.foodId) : undefined;
@@ -181,7 +195,16 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
         const d = day ?? now;
         const entries = (await r.diary.listEntries(d)).filter((e) => !e.deletedAt);
         const skippedMeals = (await r.diary.listMealStatuses(d)).filter((s) => !s.deletedAt).map((s) => s.mealKey);
-        return { day: d, today: now, plan: await planInForce(r, d), entries, skippedMeals };
+        const earlier: DiaryEntry[] = [];
+        for (let i = 1; i <= CHOICE_DAYS; i++) earlier.push(...(await r.diary.listEntries(addDays(d, -i))));
+        return {
+          day: d,
+          today: now,
+          plan: await planInForce(r, d),
+          entries,
+          skippedMeals,
+          lastChoices: lastChoices(earlier),
+        };
       });
     },
 
@@ -288,6 +311,104 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
         await clearSkip(r, day, mealKey);
         await lockVersion(r, plan);
         return ok(undefined);
+      });
+    },
+
+    /**
+     * A food from the catalogue, at an amount, eaten instead of an item (a substitution, CHK-4), added to a meal
+     * or eaten outside meals (CHK-5). Its nutrients are a snapshot (NFR-6); an amount that does not convert
+     * leaves them unknown (NUT-4, NUT-6).
+     */
+    async addFood(
+      day: DiaryDay,
+      target: FoodTarget,
+      foodId: Id,
+      quantity: Quantity,
+    ): Promise<Result<void, DiaryProblem>> {
+      if (quantityProblems(quantity).length > 0) return err('badAmount');
+      return write(async (r) => {
+        if (day > (await today(r))) return err('future');
+        const food = await r.foods.getFood(foodId);
+        if (!food || food.deletedAt) return err('noFood');
+        let plan: DiaryEntry['plan'];
+        let found: Found | undefined;
+        if (target.kind !== 'snack') {
+          const located = await locate(r, day, target.mealKey);
+          if (!located.ok) return located;
+          found = located.value;
+          const base = {
+            versionId: found.plan.version.id,
+            templateKey: found.plan.template?.key ?? '',
+            mealKey: target.mealKey,
+          };
+          if (target.kind === 'instead') {
+            if (!found.meal.components.some((c) => c.key === target.componentKey)) return err('notInPlan');
+            plan = { ...base, componentKey: target.componentKey };
+          } else plan = base;
+        }
+        const now = clock.now();
+        const at = toInstant(now);
+        await r.diary.putEntry({
+          id: ids.next(),
+          userId: await userId(r),
+          createdAt: at,
+          updatedAt: at,
+          diaryDay: day,
+          loggedAt: at,
+          tzOffsetMin: clock.utcOffsetMinutes(now),
+          kind: target.kind === 'instead' ? 'substitution' : 'unplanned',
+          ...(plan ? { plan } : {}),
+          foodName: foodName(food),
+          actual: { quantity },
+          ...(await nutrition(r, { foodId }, quantity)),
+        });
+        if (found) {
+          await clearSkip(r, day, found.meal.key);
+          await lockVersion(r, found.plan);
+        }
+        return ok(undefined);
+      });
+    },
+
+    /** A new amount for a food added from the catalogue (CHK-10: edited later); nutrients follow. */
+    async setAmount(day: DiaryDay, entryId: Id, quantity: Quantity): Promise<Result<void, DiaryProblem>> {
+      if (quantityProblems(quantity).length > 0) return err('badAmount');
+      return write(async (r) => {
+        const entry = (await r.diary.listEntries(day)).find((e) => e.id === entryId && !e.deletedAt);
+        if (!entry || (entry.kind !== 'unplanned' && entry.kind !== 'substitution')) return err('notFound');
+        await r.diary.putEntry({
+          ...entry,
+          actual: { quantity },
+          ...(await nutrition(r, entry, quantity)),
+          updatedAt: toInstant(clock.now()),
+        });
+        return ok(undefined);
+      });
+    },
+
+    /**
+     * What a new alternative of an item is measured against (owner, DL-91): an option whose calories are known, or
+     * the item's "up to N kcal". null when nothing is known, so the amount is typed by hand.
+     */
+    async calorieReference(
+      day: DiaryDay,
+      mealKey: string,
+      componentKey: string,
+    ): Promise<{ option: PlanOption; kcal: number; capped: boolean } | null> {
+      return uow.read(async (r) => {
+        const plan = await planInForce(r, day);
+        const meal = plan?.template?.meals.find((m) => m.key === mealKey);
+        const component = meal?.components.find((c) => c.key === componentKey);
+        if (!component) return null;
+        const profiles = new Map<Id, NutritionProfile>();
+        for (const id of new Set(component.options.flatMap((o) => o.parts.flatMap((p) => p.foodId ?? [])))) {
+          const food = await r.foods.getFood(id);
+          const profile = food && !food.deletedAt ? await r.foods.getProfile(food.currentProfileId) : undefined;
+          if (profile) profiles.set(id, profile);
+        }
+        const ref = calorieReference(component.options, profiles);
+        const option = ref && component.options.find((o) => o.key === ref.optionKey);
+        return ref && option ? { option, kcal: ref.kcal, capped: ref.capped } : null;
       });
     },
 

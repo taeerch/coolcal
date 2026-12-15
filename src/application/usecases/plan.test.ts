@@ -1,11 +1,13 @@
 // Plan use cases with in-memory storage (PLN-1…PLN-6, IMP-6). Synthetic plan content only.
 import { describe, expect, it, vi } from 'vitest';
+import { memoryReferenceCatalog } from '../../adapters/catalog/memoryCatalog';
 import { memoryStorage } from '../../adapters/persistence/memory/unitOfWork';
 import type { DayTemplate } from '../../domain/plan/plan';
 import type { DiaryDay } from '../../domain/shared/diaryDay';
 import { formatUuidV7, type Id } from '../../domain/shared/id';
 import { ChangeBus } from '../changes';
 import type { Clock } from '../ports';
+import { foodUseCases } from './foods';
 import { planUseCases, type DraftInput } from './plan';
 import { profileUseCases } from './profile';
 
@@ -19,7 +21,8 @@ async function setup() {
   const storage = { status: async () => ({ persisted: true }), request: async () => true };
   const profile = profileUseCases({ uow, clock, ids, storage, bus });
   await profile.completeOnboarding({ units: 'metric', locale: 'he', weightDevice: 'homeScale', goal: 'cut' });
-  return { plans: planUseCases({ uow, clock, ids, bus }), bus };
+  const foods = foodUseCases({ uow, clock, ids, bus, catalog: memoryReferenceCatalog([]) });
+  return { plans: planUseCases({ uow, clock, ids, bus }), foods, bus };
 }
 
 const template = (key: string, weekdays: number[], foodText = 'synthetic oats'): DayTemplate => ({
@@ -138,6 +141,65 @@ describe('plan use cases', () => {
     expect((await plans.getVersion(first))?.inForce).toBe(true);
     expect((await plans.forDay())?.version.id).toBe(first);
     expect(await plans.editCopy('missing' as Id)).toBeUndefined();
+  });
+
+  it('DL-91: an alternative is kept in a new version from that day, on the same item of other days and in a draft', async () => {
+    const { plans, foods } = await setup();
+    const saved = await foods.saveLabel({
+      name: 'synthetic quinoa',
+      basisUnit: 'g',
+      energyKcal: 120,
+      protein: 4,
+      carbohydrate: 21,
+      fat: 2,
+      servings: [],
+    });
+    if (!saved.ok) throw new Error('not saved');
+    const foodId = saved.value.food.id;
+    const first = await plans.createDraft(draft());
+    await plans.activate(first, '2027-01-01' as DiaryDay);
+    const open = await plans.editCopy(first);
+    const grams = (value: number) =>
+      ({ kind: 'amount', amount: { kind: 'exact', value }, unit: { kind: 'g' } }) as const;
+    const input = {
+      day: '2027-01-04' as DiaryDay,
+      mealKey: 'breakfast',
+      componentKey: 'c1',
+      foodId,
+      quantity: grams(50),
+    };
+
+    const added = await plans.addAlternative(input);
+    if (!added.ok) throw new Error(added.error);
+    const now = await plans.forDay();
+    expect(now?.version).toMatchObject({ status: 'final', number: 3, basedOnVersionId: first });
+    const items = now?.version.dayTemplates.map((t) => t.meals[0]?.components[0]?.options ?? []) ?? [];
+    expect(items.map((o) => o.map((x) => x.parts[0]?.foodText))).toEqual([
+      ['synthetic oats', 'synthetic quinoa'],
+      ['synthetic oats', 'synthetic quinoa'], // Friday has the same item
+    ]);
+    expect(items[0]?.[1]).toMatchObject({ key: added.value.optionKey, addedOn: '2027-01-04' });
+    expect((await plans.forDay('2027-01-04' as DiaryDay))?.version.id).toBe(now?.version.id);
+    expect((await plans.forDay('2027-01-03' as DiaryDay))?.version.id).toBe(first);
+    const draftCopy = open && (await plans.getVersion(open));
+    expect(draftCopy?.version.dayTemplates[0]?.meals[0]?.components[0]?.options).toHaveLength(2);
+
+    expect(await plans.addAlternative({ ...input, quantity: grams(0) })).toEqual({ ok: false, error: 'badAmount' });
+    expect(await plans.addAlternative({ ...input, day: '2027-01-06' as DiaryDay })).toEqual({
+      ok: false,
+      error: 'future',
+    });
+    expect(await plans.addAlternative({ ...input, day: '2026-12-01' as DiaryDay })).toEqual({
+      ok: false,
+      error: 'noPlan',
+    });
+    expect(await plans.addAlternative({ ...input, foodId: 'missing' as Id })).toEqual({ ok: false, error: 'noFood' });
+    expect(await plans.addAlternative({ ...input, componentKey: 'nope' })).toEqual({ ok: false, error: 'notInPlan' });
+
+    // A day under an older plan than today's: the alternative would not reach today, so it is refused.
+    const second = await plans.createDraft(draft({ name: 'Second' }));
+    await plans.activate(second);
+    expect(await plans.addAlternative(input)).toEqual({ ok: false, error: 'notCurrent' });
   });
 
   it('a new draft is not in force yet', async () => {

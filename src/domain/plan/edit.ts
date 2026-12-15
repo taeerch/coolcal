@@ -276,3 +276,41 @@ export function firstFlagged(ts: readonly DayTemplate[]): string | undefined {
     options.find((o) => optionConfidence(o) === 'missing') ?? options.find((o) => optionConfidence(o) === 'uncertain')
   )?.key;
 }
+
+// ---- Alternatives added on Today (owner, DL-91) ----
+
+const optionsContent = (c: Component) => JSON.stringify(c.options.map(content));
+
+/**
+ * Adds an option at the end of an item (by keys) and of the same item on the other day types: in a meal of the
+ * same name, with the same options. undefined: the item is not there.
+ */
+export function addAlternative(
+  ts: readonly DayTemplate[],
+  where: { readonly templateKey: string; readonly mealKey: string; readonly componentKey: string },
+  option: PlanOption,
+): DayTemplate[] | undefined {
+  const template = ts.find((x) => x.key === where.templateKey);
+  const meal = template?.meals.find((m) => m.key === where.mealKey);
+  const component = meal?.components.find((c) => c.key === where.componentKey);
+  if (!meal || !component) return undefined;
+  const name = meal.name.trim();
+  const same = optionsContent(component);
+  return ts.map((x) => ({
+    ...x,
+    meals: x.meals.map((m) => {
+      const here = x.key === where.templateKey && m.key === where.mealKey;
+      if (!here && (x.key === where.templateKey || m.name.trim() !== name)) return m;
+      let added = false;
+      return {
+        ...m,
+        components: m.components.map((c) => {
+          const match = here ? c.key === where.componentKey : optionsContent(c) === same;
+          if (!match || added || c.options.some((o) => o.key === option.key)) return c;
+          added = true;
+          return { ...c, options: [...c.options, option] };
+        }),
+      };
+    }),
+  }));
+}
