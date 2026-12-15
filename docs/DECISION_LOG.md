@@ -64,6 +64,11 @@
 | [DL-52](#dl-52) | Default amount when a range is checked | Product | Decided (owner) |
 | [DL-53](#dl-53) | All test files failed at once (Vitest module cache with coverage) | Tooling | Solved (root cause reproduced) |
 | [DL-54](#dl-54) | Small deviations: a sheet, or − / + on the row | UX | Decided (owner) |
+| [DL-55](#dl-55) | Database schema: all stores now, or one feature at a time | Data / storage | Decided |
+| [DL-56](#dl-56) | Testing use cases without a browser database | Testing / architecture | Decided |
+| [DL-57](#dl-57) | A flaky UI test: a real race, first misdiagnosed | Testing / i18n | Solved |
+| [DL-58](#dl-58) | Hebrew sentences with English units or numbers inside | i18n | Decided |
+| [DL-59](#dl-59) | First-load size doubled (70 → 130 KB) | Performance | Accepted |
 
 ---
 
@@ -509,7 +514,8 @@
 - **Why:** the test suite runs in seconds, so the cache saves almost nothing, and a tool that sometimes refuses to start costs far more. CI was never affected because it starts clean.
 - **Trade-off:** slightly slower re-runs on large suites. Revisit when Vitest fixes this.
 - **In one sentence:** "When every test fails in the same place before running, suspect the tool's cache, then prove it with a reproduction before changing the setup."
-- **Status:** solved (2026-12-15).
+- **Seen once more (2026-12-15):** after the fix, one `npm run check` run failed every test file before any test ran. The error text was not captured, and six later attempts of the same sequence passed. If it happens again: save the full log (`npm run check > check.log 2>&1`) before re-running.
+- **Status:** solved (2026-12-15); watching.
 
 <a id="dl-54"></a>
 ## DL-54 Small deviations: a sheet, or − / + on the row
@@ -520,3 +526,52 @@
 - **Trade-off:** three controls per row on a narrow phone screen. The row must keep ≥ 44 pt targets and clear labels; checked in the accessibility checklist and on the iPhone. A slider was rejected: imprecise and hard to use with one thumb.
 - **In one sentence:** "Small differences from the plan are one tap on + or −, so they actually get recorded."
 - **Status:** decided. **Links:** CHK-2, CHK-3, CHK-15, US-4, DL-52.
+
+<a id="dl-55"></a>
+## DL-55 Database schema: all stores now, or one feature at a time
+- **Problem:** part 2 needs only the profile, settings, goals, measurements and meta stores. Plans, diary, foods, water and the rest come in later parts.
+- **Options:** (a) add stores as features arrive, with a new database version each time; (b) declare every MVP store from DATA_MODEL §5 in version 1.
+- **Decision:** (b).
+- **Why:** each new IndexedDB version is an upgrade that runs on the phone, a step that can fail and must be tested. Empty stores cost nothing. The model was already reviewed and approved (Phase 3).
+- **Trade-off:** if a later part needs a different index, that part still adds version 2 with a migration. A test checks that version 1 contains exactly the planned stores.
+- **In one sentence:** "The whole approved model goes into the first database version, so the phone has fewer upgrades to survive."
+- **Status:** decided (2026-12-15). **Links:** DATA_MODEL §5, §9, ADR 0007.
+
+<a id="dl-56"></a>
+## DL-56 Testing use cases without a browser database
+- **Problem:** use cases (e.g. onboarding) save through ports. Tests must run fast and offline, but must also prove the real database behaves the same way.
+- **Options:** (a) test only against Dexie on a simulated IndexedDB; (b) in-memory repositories for use-case tests, plus **one contract suite that runs against both** the in-memory and the Dexie adapter; (c) mock every call.
+- **Decision:** (b). The contract covers: reads see committed writes; a failure inside a write keeps nothing (NFR-5); duplicate ids fail; overlapping transactions both complete; a read cannot write. Test files may wire adapters directly (they are small composition roots), so the lint layer rule is off for `*.test.*` files only; production code keeps it (checked with a deliberate forbidden import).
+- **Why:** mocks (c) test the code against our guesses. The shared contract makes the fast fake trustworthy.
+- **Trade-off:** two adapters to keep in step; the contract suite is what keeps them honest.
+- **In one sentence:** "One set of rules, run against the real database and the fake one, so the fake can be trusted."
+- **Status:** decided (2026-12-15). **Links:** ADR 0006, NFR-5, CON-8.
+
+<a id="dl-57"></a>
+## DL-57 A UI test that failed now and then: a real race, first misdiagnosed
+- **Problem:** "shows onboarding in Hebrew, right to left" failed once, then passed in 8 full runs.
+- **First diagnosis (wrong):** a timeout. The test waits for the screen for 1 second, and the machine was busy, so the wait limit was raised to 3 seconds. That changed nothing about the cause.
+- **Real cause, found by reproducing it:** the error was `expected '' to be 'rtl'`. The heading was already on screen, but the page direction was not set yet. `I18nProvider` set `dir` in `useEffect`, which React runs only **after the browser paints**. So for a moment the screen could show in the wrong direction. A real (brief) product bug, not just a test problem.
+- **Fix:** `useLayoutEffect`, which runs before painting. The wait-limit change was removed again, because it did not address the cause and could hide real slowness later. Verified: plain run + coverage run, three rounds in a row, all green.
+- **Lesson:** read the exact assertion message before choosing a fix; "it is probably slow" is a guess.
+- **In one sentence:** "A flaky test pointed at a real flash of the wrong text direction; reading the exact error, not guessing, found it."
+- **Status:** solved (2026-12-15). **Links:** I18N-1, I18N-2.
+
+<a id="dl-58"></a>
+## DL-58 Hebrew sentences with English units or numbers inside
+- **Problem:** in "בשימוש 0.5MB מתוך 10.7 GB" the browser's bidirectional algorithm moved "GB" to the wrong side of the number (seen in a screenshot of Settings).
+- **Options:** (a) avoid mixed sentences; (b) wrap each value in `<bdi>` in every component; (c) wrap every inserted value in Unicode isolate marks (FSI … PDI) inside the message formatter.
+- **Decision:** (c), in one place: `format()` in the message catalogue.
+- **Why:** it fixes every current and future sentence at once and works in plain-text contexts too (e.g. `aria-label`), where `<bdi>` is not possible.
+- **Trade-off:** the marks are invisible characters inside strings; tests account for them.
+- **In one sentence:** "Every number or English word placed inside a Hebrew sentence is isolated, so it keeps its own direction."
+- **Status:** decided (2026-12-15). **Links:** I18N-3.
+
+<a id="dl-59"></a>
+## DL-59 First-load size doubled (70 → 130 KB)
+- **Problem:** the first real screens load Dexie (database) and Zod (validation), so the initial JavaScript grew from 70.5 KB to 130.4 KB gzipped.
+- **Options:** (a) accept it; (b) load Dexie/Zod later (they are needed on the first screen, so this gains nothing); (c) switch to the smaller `zod/mini`.
+- **Decision:** (a) for now. The budget is 500 KB (NFR-16) and the app is cached by the service worker after the first visit.
+- **Trade-off:** if the size approaches the budget, (c) is the first lever.
+- **In one sentence:** "The database and validation libraries cost 60 KB once, well within budget, and are cached after that."
+- **Status:** accepted (2026-12-15). **Links:** NFR-16, ARCHITECTURE §7.

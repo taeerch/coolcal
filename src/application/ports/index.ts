@@ -1,0 +1,73 @@
+/**
+ * Ports: the interfaces the application core needs from the outside world (ARCHITECTURE §4.3, ADR 0006).
+ * Adapters implement them (Dexie in the app, in-memory in tests, a server later: CON-8).
+ */
+import type { Id } from '../../domain/shared/id';
+import type { GoalChange, Settings, UserProfile } from '../../domain/profile/profile';
+import type { Measurement } from '../../domain/body/measurement';
+
+export interface Clock {
+  now(): Date;
+  /** Local offset from UTC in minutes at that moment, e.g. +120 in Israeli winter */
+  utcOffsetMinutes(at: Date): number;
+}
+
+export interface IdGenerator {
+  next(): Id;
+}
+
+export interface StorageStatus {
+  readonly persisted: boolean | 'unsupported';
+  readonly usageBytes?: number;
+  readonly quotaBytes?: number;
+}
+
+/** navigator.storage: ask the browser not to evict our data (DAT-6, DL-4). */
+export interface StoragePersistence {
+  status(): Promise<StorageStatus>;
+  request(): Promise<boolean | 'unsupported'>;
+}
+
+export interface ProfileRepository {
+  get(): Promise<UserProfile | undefined>;
+  put(profile: UserProfile): Promise<void>;
+}
+
+export interface SettingsRepository {
+  get(): Promise<Settings | undefined>;
+  put(settings: Settings): Promise<void>;
+}
+
+export interface GoalChangeRepository {
+  list(): Promise<GoalChange[]>;
+  add(change: GoalChange): Promise<void>;
+}
+
+export interface MeasurementRepository {
+  add(measurement: Measurement): Promise<void>;
+  list(): Promise<Measurement[]>;
+}
+
+/** Small key-value store for app-level facts: the local user id, schema version (DATA_MODEL §5). */
+export interface MetaRepository {
+  get(key: MetaKey): Promise<string | undefined>;
+  put(key: MetaKey, value: string): Promise<void>;
+}
+export type MetaKey = 'userId';
+
+export interface Repositories {
+  readonly profile: ProfileRepository;
+  readonly settings: SettingsRepository;
+  readonly goals: GoalChangeRepository;
+  readonly measurements: MeasurementRepository;
+  readonly meta: MetaRepository;
+}
+
+/**
+ * Runs one use case's storage work as a single transaction (NFR-5): either everything is saved or nothing is.
+ * Inside `work`, only await the repositories (no network, no timers), or the transaction may close early.
+ */
+export interface UnitOfWork {
+  read<T>(work: (repos: Repositories) => Promise<T>): Promise<T>;
+  write<T>(work: (repos: Repositories) => Promise<T>): Promise<T>;
+}

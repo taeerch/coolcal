@@ -56,6 +56,12 @@ export default tseslint.config(
     },
   },
   {
+    // Tests are small composition roots: they may wire adapters (e.g. in-memory repositories) into use cases.
+    // Production code keeps the layer rule (DL-56).
+    files: ['src/**/*.test.{ts,tsx}'],
+    rules: { 'boundaries/dependencies': 'off' },
+  },
+  {
     // Build and maintenance scripts run in Node.
     files: ['tools/**/*.mjs', '*.config.{js,ts}'],
     languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly' } },

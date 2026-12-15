@@ -1,6 +1,7 @@
 import { Link, Route, Switch, useLocation } from 'wouter';
 import { useI18n } from '../i18n/I18nProvider';
 import type { MessageKey } from '../i18n/messages';
+import { Settings } from '../screens/Settings';
 import { UpdateBanner } from './UpdateBanner';
 
 const TABS: { path: string; label: MessageKey }[] = [
@@ -14,7 +15,28 @@ function Placeholder({ title }: { title: MessageKey }) {
   const { t } = useI18n();
   return (
     <section className="screen">
-      <h1>{t(title)}</h1>
+      <header className="screen-header">
+        <h1>{t(title)}</h1>
+        {title === 'nav.today' && (
+          <Link href="/settings" className="icon-link" aria-label={t('settings.title')}>
+            <svg viewBox="-12 -12 24 24" width="26" height="26" aria-hidden="true" focusable="false">
+              {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+                <rect
+                  key={deg}
+                  x="-1.7"
+                  y="-10.5"
+                  width="3.4"
+                  height="4.5"
+                  rx="0.8"
+                  fill="currentColor"
+                  transform={`rotate(${deg})`}
+                />
+              ))}
+              <circle r="6.2" fill="none" stroke="currentColor" strokeWidth="3.2" />
+            </svg>
+          </Link>
+        )}
+      </header>
       <p className="muted">{t('screen.comingSoon')}</p>
     </section>
   );
@@ -43,6 +65,9 @@ export function App() {
               <Placeholder title={tab.label} />
             </Route>
           ))}
+          <Route path="/settings">
+            <Settings />
+          </Route>
           <Route>
             <NotFound />
           </Route>
