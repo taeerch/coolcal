@@ -112,13 +112,8 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
     const user = await userId(r);
     const now = clock.now();
     const at = toInstant(now);
-    const live = (await r.diary.listEntries(day)).filter((e) => !e.deletedAt);
-    // "Choose one": the other options of the item are unchecked (CHK-2).
-    if (component.selection.kind === 'chooseOne')
-      await remove(
-        r,
-        live.filter((e) => e.plan && 'componentKey' in e.plan && e.plan.componentKey === component.key),
-      );
+    // Another option of a "choose one" item that is already logged is kept: it is an extra on top of the
+    // plan, not a swap (owner, DL-81); a swap is untick, then tick.
     for (const [partIndex, part] of option.parts.entries()) {
       const quantity =
         value !== undefined && part.quantity.kind === 'amount'

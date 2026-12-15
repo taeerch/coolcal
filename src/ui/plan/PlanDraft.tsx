@@ -9,6 +9,7 @@ import { Link, useLocation, useSearch } from 'wouter';
 import {
   confirmFields,
   editComponent,
+  editLinked,
   editMeal,
   editOption,
   editTemplate,
@@ -18,20 +19,32 @@ import {
   newMeal,
   newOption,
   optionConfidence,
+  problemPlaces,
   removeAt,
   replaceAt,
+  replaceOption,
   reviewCounts,
+  separatePart,
   setPart,
   toggleWeekday,
+  twinsOf,
   type OptionAt,
 } from '../../domain/plan/edit';
-import type { DayTemplate, Meal, Plan, PlanOption, PlanProblem, PlanVersion } from '../../domain/plan/plan';
+import { expandOption, notesFor } from '../../domain/plan/footnote';
+import {
+  finalizeProblems,
+  type DayTemplate,
+  type Meal,
+  type Plan,
+  type PlanOption,
+  type PlanVersion,
+} from '../../domain/plan/plan';
 import { isId, type Id } from '../../domain/shared/id';
 import { TextField } from '../components/fields';
 import { useI18n } from '../i18n/I18nProvider';
 import type { MessageKey } from '../i18n/messages';
 import { useQuery, useServices } from '../app/services';
-import { formatConstraint, formatOption } from './format';
+import { formatConstraint } from './format';
 import { ignoredLinesOf } from './importSession';
 import { PlanMenu, weekdayShortKey } from './PlanMenu';
 import { QuantityEditor } from './QuantityEditor';
@@ -100,7 +113,8 @@ function Editor({ plan, version, inForce }: { plan: Plan; version: PlanVersion; 
   };
   const [edits, setEdits] = useState(0);
   const [save, setSave] = useState<SaveState>('idle');
-  const [problems, setProblems] = useState<readonly PlanProblem[]>([]);
+  // After a refused activation, what still stops it is marked in red until fixed (owner, DL-80).
+  const [tried, setTried] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
 
   const persist = useCallback(async () => {
@@ -169,7 +183,7 @@ function Editor({ plan, version, inForce }: { plan: Plan; version: PlanVersion; 
     }
     // 'notFound' / 'notDraft': the draft was activated or deleted elsewhere (another tab).
     if (typeof result.error === 'string') navigate('/plan');
-    else setProblems(result.error);
+    else setTried(true);
   };
 
   const leave = async () => {
@@ -181,6 +195,22 @@ function Editor({ plan, version, inForce }: { plan: Plan; version: PlanVersion; 
   const next = firstFlagged(templates);
   const ignored = ignoredLinesOf(version.id);
   const template = templates[shown];
+  const blocking = tried
+    ? problemPlaces(templates, finalizeProblems({ dayTemplates: templates, targets: version.targets }))
+    : undefined;
+  const goToProblem = () => {
+    const first = blocking?.first;
+    if (!first) return;
+    if (first.kind === 'option') openOption(first.key);
+    else if (first.kind === 'meal') {
+      const t = templates.findIndex((x) => x.meals.some((m) => m.key === first.key));
+      if (t >= 0) setShown(t);
+      openMeal(first.key);
+    } else {
+      setShown(first.t);
+      openTemplate();
+    }
+  };
 
   const addMeal = () => {
     const meal = newMeal(plans.newKey(), '', plans.newKey(), plans.newKey());
@@ -273,6 +303,7 @@ function Editor({ plan, version, inForce }: { plan: Plan; version: PlanVersion; 
           }}
           flags
           openKey={open?.kind === 'option' ? open.key : undefined}
+          blocking={blocking}
           onOption={(_, option) =>
             open?.kind === 'option' && open.key === option.key ? close() : openOption(option.key)
           }
@@ -280,7 +311,8 @@ function Editor({ plan, version, inForce }: { plan: Plan; version: PlanVersion; 
             <OptionEditor
               option={option}
               at={at}
-              optionCount={templates[at.t]?.meals[at.m]?.components[at.c]?.options.length ?? 1}
+              templates={templates}
+              instructions={instructions}
               change={change}
               newKey={plans.newKey}
               onOpen={(key) => openOption(key)}
@@ -378,25 +410,12 @@ function Editor({ plan, version, inForce }: { plan: Plan; version: PlanVersion; 
         </details>
       )}
 
-      {problems.length > 0 && (
+      {blocking?.first && (
         <div className="warning" role="alert">
-          <p>{t('review.problems')}</p>
-          <ul>
-            {problems.map((p, i) => (
-              <li key={i}>
-                <ProblemLink
-                  problem={p}
-                  templates={templates}
-                  onGo={(target) => {
-                    if (target.t !== undefined) setShown(target.t);
-                    if (target.kind === 'option') openOption(target.key);
-                    else if (target.kind === 'meal') openMeal(target.key);
-                    else openTemplate();
-                  }}
-                />
-              </li>
-            ))}
-          </ul>
+          <p>{t('plan.fixRed')}</p>
+          <button type="button" className="link-button" onClick={goToProblem}>
+            {t('plan.nextToFix')}
+          </button>
         </div>
       )}
       <div className="actions">
@@ -568,16 +587,24 @@ function MealTools(props: {
 function OptionEditor(props: {
   option: PlanOption;
   at: OptionAt;
-  optionCount: number;
+  templates: readonly DayTemplate[];
+  instructions: readonly string[];
   change: Change;
   newKey: () => string;
   onOpen: (key: string) => void;
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const { option, at, change } = props;
+  const { option, at, change, newKey } = props;
   const level = optionConfidence(option);
-  const update = (fn: (o: PlanOption) => PlanOption) => change((ts) => editOption(ts, at, fn));
+  // The same item on another day type (e.g. Friday) gets the same edits, unless unticked (owner, DL-78).
+  const twins = twinsOf(props.templates, at);
+  const [linked, setLinked] = useState(true);
+  const changeHere = (fn: (ts: DayTemplate[], place: OptionAt) => DayTemplate[]) =>
+    change((ts) => editLinked(ts, at, linked, fn));
+  const update = (fn: (o: PlanOption) => PlanOption) => changeHere((ts, place) => editOption(ts, place, fn));
+  const food = option.parts.length === 1 ? (option.parts[0]?.foodText ?? '') : '';
+  const notes = food ? notesFor(food, props.instructions) : [];
   return (
     <div className={`inline-editor option-editor ${level}`} id={editorId(option.key)}>
       {level !== 'parsed' && (
@@ -598,13 +625,25 @@ function OptionEditor(props: {
             onChange={(q) => update((o) => setPart(o, pi, { ...part, quantity: q }, 'quantity'))}
           />
           {option.parts.length > 1 && (
-            <button
-              type="button"
-              className="link-button danger-text"
-              onClick={() => update((o) => ({ ...o, parts: removeAt(o.parts, pi) }))}
-            >
-              {t('review.removePart')}
-            </button>
+            <div className="actions">
+              <button
+                type="button"
+                className="link-button"
+                onClick={() =>
+                  // "cottage + vegetables": vegetables on top of the portion, as an item of their own (DL-79).
+                  changeHere((ts, place) => separatePart(ts, place, pi, { component: newKey(), option: newKey() }))
+                }
+              >
+                {t('plan.separatePart')}
+              </button>
+              <button
+                type="button"
+                className="link-button danger-text"
+                onClick={() => update((o) => ({ ...o, parts: removeAt(o.parts, pi) }))}
+              >
+                {t('review.removePart')}
+              </button>
+            </div>
           )}
         </div>
       ))}
@@ -612,6 +651,30 @@ function OptionEditor(props: {
         <p className="muted">{option.constraints.map((c) => formatConstraint(c, t)).join(' · ')}</p>
       )}
       {option.footnote && <p className="muted">{t('review.footnote', { text: option.footnote })}</p>}
+      {notes.map(({ text, note }) => (
+        // "cooked legumes" with a footnote "cooked legumes = a, b, c": one option per item (owner, DL-77).
+        <button
+          key={text}
+          type="button"
+          className="secondary small"
+          onClick={() =>
+            changeHere((ts, place) => {
+              const here = ts[place.t]?.meals[place.m]?.components[place.c]?.options[place.o];
+              return here ? replaceOption(ts, place, expandOption(here, note, newKey, true)) : ts;
+            })
+          }
+        >
+          {t('plan.splitByNote', { term: note.term, count: note.items.length })}
+        </button>
+      ))}
+      {twins.length > 0 && (
+        <label className="check">
+          <input type="checkbox" checked={linked} onChange={(e) => setLinked(e.target.checked)} />
+          {t('plan.alsoIn', {
+            names: twins.map((x) => props.templates[x.t]?.name || t('review.template')).join(', '),
+          })}
+        </label>
+      )}
       <div className="actions">
         {level !== 'parsed' && (
           <button
@@ -655,10 +718,10 @@ function OptionEditor(props: {
           className="link-button danger-text"
           onClick={() => {
             // The last option of an item takes the item with it.
-            change((ts) =>
-              props.optionCount > 1
-                ? editComponent(ts, at.t, at.m, at.c, (x) => ({ ...x, options: removeAt(x.options, at.o) }))
-                : editMeal(ts, at.t, at.m, (x) => ({ ...x, components: removeAt(x.components, at.c) })),
+            changeHere((ts, place) =>
+              (ts[place.t]?.meals[place.m]?.components[place.c]?.options.length ?? 0) > 1
+                ? editComponent(ts, place.t, place.m, place.c, (x) => ({ ...x, options: removeAt(x.options, place.o) }))
+                : editMeal(ts, place.t, place.m, (x) => ({ ...x, components: removeAt(x.components, place.c) })),
             );
             props.onClose();
           }}
@@ -667,67 +730,6 @@ function OptionEditor(props: {
         </button>
       </div>
     </div>
-  );
-}
-
-const PROBLEM_KEYS = new Set([
-  'noTemplates',
-  'weekdayNotCovered',
-  'weekdayTwice',
-  'noMeals',
-  'emptyName',
-  'noComponents',
-  'noOptions',
-  'noParts',
-  'emptyFoodText',
-  'badQuantity',
-  'missingField',
-]);
-
-type Target =
-  | { readonly kind: 'option'; readonly t: number; readonly key: string }
-  | { readonly kind: 'meal'; readonly t: number; readonly key: string }
-  | { readonly kind: 'template'; readonly t?: number };
-
-/** One problem, said where it is, with a button that opens the place to fix it (IMP-6). */
-function ProblemLink(props: {
-  problem: PlanProblem;
-  templates: readonly DayTemplate[];
-  onGo: (target: Target) => void;
-}) {
-  const { t, num } = useI18n();
-  const { problem, templates } = props;
-  const weekday = /^weekday:(\d)$/.exec(problem.at);
-  const path = /^t(\d+)(?:\.m(\d+))?(?:\.c(\d+))?(?:\.o(\d+))?/.exec(problem.at);
-  const what = PROBLEM_KEYS.has(problem.code)
-    ? t(`problem.${problem.code}` as MessageKey, weekday ? { day: t(weekdayKey(Number(weekday[1]))) } : undefined)
-    : t('problem.other');
-
-  const where: string[] = [];
-  let target: Target = { kind: 'template' };
-  if (path) {
-    const [, ts, ms, cs, os] = path;
-    const ti = Number(ts);
-    const template = templates[ti];
-    if (templates.length > 1) where.push(template?.name || t('review.template'));
-    target = { kind: 'template', t: ti };
-    const meal = ms !== undefined ? template?.meals[Number(ms)] : undefined;
-    if (meal) {
-      where.push(meal.name || t('review.mealName'));
-      target = { kind: 'meal', t: ti, key: meal.key };
-    }
-    const component = cs !== undefined ? meal?.components[Number(cs)] : undefined;
-    const option = component?.options[os !== undefined ? Number(os) : 0];
-    if (option) {
-      where.push(formatOption(option, t, num));
-      target = { kind: 'option', t: ti, key: option.key };
-    }
-  }
-  const text = where.length > 0 ? `${where.join(' › ')}: ${what}` : what;
-  return (
-    <button type="button" className="link-button" onClick={() => props.onGo(target)}>
-      {text}
-    </button>
   );
 }
 

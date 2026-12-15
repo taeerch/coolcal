@@ -143,7 +143,7 @@ const meal = (name: string) => screen.getByRole('region', { name }) as HTMLEleme
 const box = (name: string | RegExp) => screen.getByRole('checkbox', { name });
 
 describe('Today checklist', () => {
-  it('CHK-1/CHK-2: lists today’s meals; one tap checks, a second tap unchecks; choose one', async () => {
+  it('CHK-1/CHK-2: lists today’s meals; one tap checks, a second tap unchecks; a used-up item greys (DL-81)', async () => {
     await renderToday();
     expect(screen.getByRole('heading', { level: 1, name: 'היום' })).toBeTruthy();
     expect(screen.getByText('סומנו ⁨0⁩ מתוך ⁨2⁩ ארוחות')).toBeTruthy();
@@ -152,9 +152,17 @@ describe('Today checklist', () => {
     await waitFor(() => expect(box('2 פרוסות לחם מלא').getAttribute('aria-checked')).toBe('true'));
     expect(within(meal('ארוחת בוקר')).getByText('חלקי')).toBeTruthy();
 
+    // DL-81: the item's portion is ticked; its other option is greyed, and a tap on it is an extra.
+    const crackersRow = () => box('קרקרים').closest('.check-row') as HTMLElement;
+    expect(crackersRow().classList.contains('used-up')).toBe(true);
     fireEvent.click(box('קרקרים'));
     await waitFor(() => expect(box('קרקרים').getAttribute('aria-checked')).toBe('true'));
-    expect(box('2 פרוסות לחם מלא').getAttribute('aria-checked')).toBe('false');
+    expect(box('2 פרוסות לחם מלא').getAttribute('aria-checked')).toBe('true');
+    expect(within(crackersRow()).getByText('מעבר לתפריט: המנה של הפריט הזה כבר סומנה')).toBeTruthy();
+    // A swap: untick the first; the other is then the portion.
+    fireEvent.click(box('2 פרוסות לחם מלא'));
+    await waitFor(() => expect(box('2 פרוסות לחם מלא').getAttribute('aria-checked')).toBe('false'));
+    expect(within(crackersRow()).queryByText(/מעבר לתפריט/)).toBeNull();
 
     fireEvent.click(box('ירקות (חופשי)'));
     await waitFor(() => expect(within(meal('ארוחת בוקר')).getByText('הושלם ✓')).toBeTruthy());
@@ -181,13 +189,15 @@ describe('Today checklist', () => {
     await waitFor(() => expect(lunch.querySelector('.deviation')?.textContent).toBe('5 כפות'));
     expect(within(lunch).getByText('בתפריט: ⁨3–4 כפות⁩')).toBeTruthy();
 
-    // An exact amount: + on an unlogged row logs the amount plus one step (and the rice goes: choose one).
+    // An exact amount: + on an unlogged row logs the amount plus one step. The rice stays the item's
+    // portion, and the fish is on top of it (DL-81).
+    const reds = () => [...lunch.querySelectorAll('.deviation')].map((e) => e.textContent);
     fireEvent.click(within(lunch).getByRole('button', { name: 'יותר ⁨דג⁩' }));
-    await waitFor(() => expect(lunch.querySelector('.deviation')?.textContent).toBe('160 גרם'));
+    await waitFor(() => expect(reds()).toEqual(['5 כפות', '160 גרם']));
     expect(within(lunch).getByText('בתפריט: ⁨150 גרם⁩')).toBeTruthy();
-    expect(within(lunch).getByText('3–4 כפות אורז')).toBeTruthy();
+    expect(within(lunch).getByText('מעבר לתפריט: המנה של הפריט הזה כבר סומנה')).toBeTruthy();
     fireEvent.click(within(lunch).getByRole('button', { name: 'פחות ⁨דג⁩' }));
-    await waitFor(() => expect(lunch.querySelector('.deviation')).toBeNull());
+    await waitFor(() => expect(reds()).toEqual(['5 כפות']));
     expect(box('150 גרם דג').getAttribute('aria-checked')).toBe('true');
   });
 

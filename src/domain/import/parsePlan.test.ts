@@ -128,15 +128,77 @@ describe('parsePlan: quantities as written (PLN-12, IMP-4)', () => {
       },
     });
     expect(options('ארוחת צהריים', 2)[0]!.parts[0]).toEqual({ foodText: 'ירקות', quantity: { kind: 'unlimited' } });
-    const composite = options('ארוחת צהריים', 3)[0]!;
-    expect(composite.parts.map((p) => p.foodText)).toEqual(["קוטג'", 'ירקות']);
-    expect(composite.parts[0]!.quantity).toEqual({
+    // "½ כוס קוטג' + ירקות": the vegetables are on top of the portion; the meal already has them as an item (DL-79).
+    const cottage = options('ארוחת צהריים', 3)[0]!;
+    expect(cottage.parts.map((p) => p.foodText)).toEqual(["קוטג'"]);
+    expect(cottage.parts[0]!.quantity).toEqual({
       kind: 'amount',
       amount: { kind: 'exact', value: 0.5 },
       unit: { kind: 'household', id: 'cup', label: 'כוס' },
     });
-    expect(composite.importInfo?.confidence.quantity).toBe('missing'); // the vegetables have no amount
+    expect(cottage.importInfo?.confidence.quantity).toBe('parsed');
+    expect(meal('ארוחת צהריים').components).toHaveLength(5);
     expect(options('ארוחת צהריים', 4)[0]!.constraints).toEqual([{ kind: 'frequency', times: 1, per: 'week' }]);
+  });
+
+  it('DL-79: a "+ part" with no amount becomes an item of its own, right after, flagged for a look', () => {
+    const { dayTemplates } = parsePlan([{ lines: ['ארוחת ערב:', '1 גביע יוגורט + גרנולה', '1 פרי'] }], newKey);
+    const [yogurt, extra, fruit] = dayTemplates[0]!.meals[0]!.components;
+    expect(yogurt!.options[0]!.parts.map((p) => p.foodText)).toEqual(['יוגורט']);
+    expect(yogurt!.options[0]!.importInfo?.confidence).toEqual({ foodText: 'parsed', quantity: 'parsed' });
+    expect(extra!.options).toHaveLength(1);
+    expect(extra!.options[0]!.parts).toEqual([{ foodText: 'גרנולה', quantity: { kind: 'unquantified' } }]);
+    expect(extra!.options[0]!.importInfo?.confidence).toEqual({ foodText: 'parsed', quantity: 'uncertain' });
+    expect(fruit!.options[0]!.parts[0]!.foodText).toBe('פרי');
+    expect(finalizeProblems({ dayTemplates, targets: {} }).filter((p) => p.code === 'missingField')).toEqual([]);
+  });
+
+  it('DL-77: a list footnote ("term = a, b, c") splits the option into one per item, with its amount', () => {
+    const lines = [
+      'ארוחת צהריים:',
+      '100 גרם קטניות מבושלות** / 1 ביצה',
+      '** קטניות מבושלות = עדשים, חומוס )3(, שעועית',
+    ];
+    const { dayTemplates, instructions } = parsePlan([{ lines }], newKey);
+    const opts = dayTemplates[0]!.meals[0]!.components[0]!.options;
+    expect(opts.map((o) => o.parts[0]!.foodText)).toEqual(['עדשים', 'חומוס (3)', 'שעועית', 'ביצה']);
+    for (const o of opts.slice(0, 3)) {
+      expect(o.parts[0]!.quantity).toEqual({
+        kind: 'amount',
+        amount: { kind: 'exact', value: 100 },
+        unit: { kind: 'g' },
+      });
+      expect(o.importInfo?.confidence.foodText).toBe('parsed'); // tied by the asterisks
+      expect(o.footnote).toBeUndefined();
+    }
+    expect(new Set(opts.map((o) => o.key)).size).toBe(4);
+    // The rule stays readable with the plan's other instructions.
+    expect(instructions).toEqual(['** קטניות מבושלות = עדשים, חומוס )3(, שעועית']);
+  });
+
+  it('DL-77: OCR lost the asterisks: tied by shared words, every option it fits alike, and flagged', () => {
+    const lines = [
+      'ארוחת צהריים:',
+      '100 גרם קטניות מבושלות / 1 ביצה',
+      'ארוחת ערב:',
+      '100 גרם קטניות מבושלות',
+      '* קטניות לבחירה = עדשים, חומוס (3',
+    ];
+    const { dayTemplates } = parsePlan([{ lines }], newKey);
+    const [lunch, dinner] = dayTemplates[0]!.meals;
+    for (const m of [lunch!, dinner!]) {
+      const opts = m.components[0]!.options;
+      expect(opts.slice(0, 2).map((o) => [o.parts[0]!.foodText, o.importInfo?.confidence.foodText])).toEqual([
+        ['עדשים', 'uncertain'],
+        ['חומוס (3', 'uncertain'],
+      ]);
+    }
+  });
+
+  it('DL-77: a guess that fits different foods equally is not made', () => {
+    const lines = ['ארוחת צהריים:', '100 גרם קטניות מבושלות / 50 גרם קטניות קלויות', '* קטניות = עדשים, חומוס'];
+    const opts = parsePlan([{ lines }], newKey).dayTemplates[0]!.meals[0]!.components[0]!.options;
+    expect(opts.map((o) => o.parts[0]!.foodText)).toEqual(['קטניות מבושלות', 'קטניות קלויות']);
   });
 
   it('IMP-11: a "**" footnote is attached to the option that refers to it', () => {

@@ -1,10 +1,11 @@
 // Diary snapshots and derived meal states (CHK-2, CHK-7, CHK-15). Synthetic content only.
 import { describe, expect, it } from 'vitest';
-import type { Meal } from '../plan/plan';
+import type { Component, Meal } from '../plan/plan';
 import type { DiaryDay } from '../shared/diaryDay';
 import type { Id } from '../shared/id';
 import type { Instant } from '../shared/instant';
 import {
+  componentUse,
   loggedQuantity,
   loggedValue,
   mealState,
@@ -136,5 +137,36 @@ describe('diary', () => {
     expect(outsidePlan({ kind: 'unlimited' }, exact(3))).toBe(false);
     expect(outsidePlan(undefined, exact(3))).toBe(false);
     expect(outsidePlan(exact(100), { kind: 'unlimited' })).toBe(false);
+  });
+});
+
+describe('portion used up (owner, DL-81)', () => {
+  const component = (selection: Component['selection']): Component => ({
+    key: 'c1',
+    selection,
+    options: ['o1', 'o2', 'o3'].map((key) => ({
+      key,
+      parts: [{ foodText: key, quantity: { kind: 'unquantified' } }],
+      constraints: [],
+    })),
+  });
+  const later = '2027-01-05T08:00:00.000Z' as Instant;
+  const logged = [
+    entry(1, { plan: ref('c1', 'o2'), loggedAt: later }),
+    entry(2, { plan: ref('c1', 'o3') }),
+    entry(3, { plan: ref('c1', 'o3', 1) }),
+    entry(4, { plan: ref('c1', 'o1'), deletedAt: at }),
+    entry(5, { plan: ref('c9', 'o1') }),
+  ];
+
+  it('choose one: the first option logged is the portion; any later one is an extra', () => {
+    expect(componentUse(component({ kind: 'chooseOne' }), [])).toEqual({ full: false, extra: new Set() });
+    expect(componentUse(component({ kind: 'chooseOne' }), logged)).toEqual({ full: true, extra: new Set(['o2']) });
+  });
+
+  it('choose n allows n; a free item is never full while an option is left', () => {
+    expect(componentUse(component({ kind: 'chooseN', n: 2 }), logged)).toEqual({ full: true, extra: new Set() });
+    expect(componentUse(component({ kind: 'chooseN', n: 3 }), logged).full).toBe(false);
+    expect(componentUse(component({ kind: 'free' }), logged)).toEqual({ full: false, extra: new Set() });
   });
 });

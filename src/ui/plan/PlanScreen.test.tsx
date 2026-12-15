@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-non-null-assertion -- elements the test just found */
 // PDF → a draft shown as the menu and edited in place → plan in force; editing and deleting (IMP-1, IMP-5, IMP-6,
 // PLN-1, PLN-15, DL-65, DL-73, DL-74). Fake OCR, synthetic text only.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,7 +31,7 @@ const PAGES = [
   ['מרפאה סינתטית לתזונה', 'ארוחת ערב:', '150 גרם חזה עוף / טופו'],
 ];
 
-async function renderPlan() {
+async function renderPlan(pages: readonly (readonly string[])[] = PAGES) {
   const clock = { now: () => new Date('2027-01-05T10:00:00Z'), utcOffsetMinutes: () => 120 };
   let n = 0;
   const ids = { next: () => formatUuidV7(1_800_000_000_000 + n++, new Uint8Array(10)) };
@@ -44,7 +45,7 @@ async function renderPlan() {
     bus,
   });
   await profile.completeOnboarding({ units: 'metric', locale: 'he', weightDevice: 'homeScale', goal: 'cut' });
-  const ocr: OcrEngine = { version: 'fake', readPages: async () => PAGES.map((lines) => ({ lines })) };
+  const ocr: OcrEngine = { version: 'fake', readPages: async () => pages.map((lines) => ({ lines: [...lines] })) };
   const plans = planUseCases({ uow, clock, ids, bus });
   const services = { bus, profile, plans, imports: importUseCases({ ocr, plans, ids }) } as unknown as AppServices;
   const location = memoryLocation({ path: '/plan', record: true });
@@ -93,9 +94,14 @@ describe('PDF import → the plan as a menu → plan in force', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'הפעלת התפריט' }));
     const alert = await screen.findByRole('alert');
-    // Only "missing" blocks activation; "check" (uncertain) is a flag the user may leave (IMP-6).
-    expect(within(alert).getAllByRole('button')).toHaveLength(1);
-    expect(alert.textContent).toContain('ארוחת בוקר › סלט ירקות');
+    // DL-80: one short line; what blocks is red in the menu. Only "missing" blocks activation; "check"
+    // (uncertain) is a flag the user may leave (IMP-6).
+    expect(alert.textContent).toBe('יש לתקן או לאשר את מה שמסומן באדום.למקום הבא');
+    expect(screen.getByRole('button', { name: 'סלט ירקות חסר' }).classList.contains('blocking')).toBe(true);
+    expect(screen.getByRole('button', { name: '150 גרם טופו לבדיקה' }).classList.contains('blocking')).toBe(false);
+    fireEvent.click(within(alert).getByRole('button', { name: 'למקום הבא' }));
+    expect(screen.getByText('חסר: צריך להשלים כמות או מזון')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'סגירה' }));
 
     // "Next item" opens the missing one first, then the uncertain one.
     fireEvent.click(screen.getByRole('button', { name: 'לפריט הבא' }));
@@ -192,5 +198,61 @@ describe('PDF import → the plan as a menu → plan in force', () => {
     fireEvent.click(screen.getByRole('button', { name: 'כן, למחוק' }));
     expect(await screen.findByText(/עוד אין תפריט פעיל/)).toBeTruthy();
     expect(await plans.forDay()).toBeNull();
+  });
+
+  it('DL-78/DL-79/DL-77: an edit reaches the same item on Friday; a part becomes its own item; a note splits', async () => {
+    await renderPlan([
+      [
+        'קטניות: עדשים, אפונה',
+        'ארוחת בוקר:',
+        '1 גביע יוגורט + 2 כפות גרנולה / 2 פרוסות לחם',
+        'ארוחת צהריים:',
+        '100 גרם קטניות מבושלות',
+        'יום שישי:',
+        'ארוחת בוקר:',
+        '1 גביע יוגורט + 2 כפות גרנולה / 2 פרוסות לחם',
+        'ארוחת ערב:',
+        '1 פרי',
+      ],
+    ]);
+    await choose(syntheticPdf([syntheticJpeg(1)]));
+    await screen.findByRole('heading', PLAN_H1);
+
+    fireEvent.click(screen.getByRole('button', { name: /^1 גביע יוגורט \+ 2 כפות גרנולה/ }));
+    expect((screen.getByLabelText('אותו שינוי גם ב: ⁨יום שישי⁩') as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getAllByRole('button', { name: 'לפריט נפרד' })[1]!);
+    expect(screen.getByRole('button', { name: /^1 גביע יוגורט$/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^2 כפות גרנולה/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'יום שישי' }));
+    expect(screen.getByRole('button', { name: /^1 גביע יוגורט$/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^2 כפות גרנולה/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'יום רגיל' }));
+    fireEvent.click(screen.getByRole('button', { name: /^100 גרם קטניות מבושלות/ }));
+    expect(screen.queryByLabelText(/אותו שינוי גם ב/)).toBeNull(); // no such item on Friday
+    fireEvent.click(screen.getByRole('button', { name: 'פיצול לפי ההערה "⁨קטניות⁩" (⁨2⁩ אפשרויות)' }));
+    expect(screen.getByRole('button', { name: /^100 גרם עדשים/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^100 גרם אפונה/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /קטניות מבושלות/ })).toBeNull();
+  });
+
+  it('DL-80: a refused activation marks each place in red with a few words', async () => {
+    await renderPlan([['ארוחת בוקר:', '2 פרוסות לחם']]);
+    await choose(syntheticPdf([syntheticJpeg(1)]));
+    await screen.findByRole('heading', PLAN_H1);
+    fireEvent.click(screen.getByRole('button', { name: /^2 פרוסות לחם/ }));
+    fireEvent.change(screen.getByLabelText('מזון'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'הוספת ארוחה' }));
+    fireEvent.click(screen.getByRole('button', { name: 'הפעלת התפריט' }));
+    await screen.findByRole('alert');
+    // The emptied food, and the new meal's empty item
+    const noFood = screen.getAllByText('חסר שם מזון');
+    expect(noFood.map((e) => e.closest('.option-chip')?.classList.contains('blocking'))).toEqual([true, true]);
+    expect(screen.getByText('חסר שם').closest('.meal-view')?.classList.contains('blocking')).toBe(true);
+    // Fixed: the mark and the message go.
+    fireEvent.click(screen.getByRole('button', { name: /^2 פרוסות/ }));
+    fireEvent.change(screen.getByLabelText('מזון'), { target: { value: 'לחם' } });
+    await waitFor(() => expect(screen.getAllByText('חסר שם מזון')).toHaveLength(1));
+    expect(screen.getByRole('button', { name: /^2 פרוסות לחם$/ }).classList.contains('blocking')).toBe(false);
   });
 });

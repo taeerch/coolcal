@@ -7,6 +7,8 @@
  * fills it in, IMP-6). A quantity carried over from the first alternative is marked uncertain.
  * Every option keeps its source line so the review screen can show it next to the page image (IMP-5).
  */
+import { replaceOption, separatePart } from '../plan/edit';
+import { expandOption, parseListNote, sharedWords, type ListNote } from '../plan/footnote';
 import type { Confidence, Constraint, DayTemplate, Meal, OptionPart, PlanOption } from '../plan/plan';
 import type { Quantity, Unit } from '../units/quantity';
 
@@ -418,11 +420,91 @@ export function parsePlan(pages: readonly OcrPageText[], newKey: () => string): 
       })),
     }));
 
+  let result = separateUnquantifiedParts(templates, newKey);
+  result = expandListFootnotes(result, [...footnotes.values()], newKey);
+
   // A footnote no option refers to (OCR often drops the asterisks) is kept as an instruction, never lost.
+  // So is a list footnote once its items replaced the option: it stays a rule of the plan.
   const used = new Set(
-    templates.flatMap((t) => t.meals.flatMap((m) => m.components.flatMap((c) => c.options.map((o) => o.footnote)))),
+    result.flatMap((t) => t.meals.flatMap((m) => m.components.flatMap((c) => c.options.map((o) => o.footnote)))),
   );
   for (const [mark, text] of footnotes) if (!used.has(text)) instructions.push(`${mark} ${text}`);
 
-  return { instructions, dayTemplates: templates, ignored };
+  return { instructions, dayTemplates: result, ignored };
+}
+
+const allOptions = (ts: readonly DayTemplate[]) =>
+  ts.flatMap((t, ti) =>
+    t.meals.flatMap((m, mi) =>
+      m.components.flatMap((c, ci) => c.options.map((option, oi) => ({ at: { t: ti, m: mi, c: ci, o: oi }, option }))),
+    ),
+  );
+
+/** "1 cup cottage + vegetables": a part with no amount after the first is an item of its own (owner, DL-79). */
+function separateUnquantifiedParts(ts: DayTemplate[], newKey: () => string): DayTemplate[] {
+  let result = ts;
+  for (;;) {
+    const found = allOptions(result)
+      .map(({ at, option }) => ({
+        at,
+        p: option.parts.findIndex((x, i) => i > 0 && x.quantity.kind === 'unquantified' && x.foodText !== ''),
+      }))
+      .find((x) => x.p > 0);
+    if (!found) return result;
+    // Unlimited amount is the plan's usual meaning for such a part, but it is a guess: shown for a look.
+    result = separatePart(
+      result,
+      found.at,
+      found.p,
+      { component: newKey(), option: newKey() },
+      { foodText: 'parsed', quantity: 'uncertain' },
+    );
+  }
+}
+
+/**
+ * "cooked legumes**" with "** cooked legumes = a, b, c": one option per item (owner, DL-77). Tied by the asterisks, or, when
+ * OCR lost them, by shared words: then only if every option it fits has the same food, and flagged for a look.
+ */
+function expandListFootnotes(ts: DayTemplate[], notes: readonly string[], newKey: () => string): DayTemplate[] {
+  let result = ts;
+  const made = new Set<string>(); // options that came from a list are never split again
+  const expandWhere = (pick: (option: PlanOption) => { note: ListNote; sure: boolean } | null) => {
+    for (;;) {
+      const found = allOptions(result)
+        .map((x) => ({ ...x, hit: x.option.parts.length === 1 && !made.has(x.option.key) ? pick(x.option) : null }))
+        .find((x) => x.hit);
+      if (!found?.hit) return;
+      const options = expandOption(found.option, found.hit.note, newKey, found.hit.sure);
+      for (const o of options) made.add(o.key);
+      result = replaceOption(result, found.at, options);
+    }
+  };
+  expandWhere((o) => {
+    const note = o.footnote ? parseListNote(o.footnote) : null;
+    return note ? { note, sure: true } : null;
+  });
+
+  for (const text of notes) {
+    const note = parseListNote(text);
+    if (!note) continue;
+    const scored = allOptions(result)
+      .filter(({ option }) => option.parts.length === 1 && !option.footnote)
+      .filter(({ option }) => option.parts[0]?.quantity.kind === 'amount')
+      .map(({ option }) => ({
+        food: option.parts[0]?.foodText.trim() ?? '',
+        score: sharedWords(option.parts[0]?.foodText ?? '', note.term),
+      }))
+      .filter((x) => x.score > 0);
+    const best = Math.max(0, ...scored.map((x) => x.score));
+    const foods = new Set(scored.filter((x) => x.score === best).map((x) => x.food));
+    const [food] = foods;
+    if (foods.size !== 1 || food === undefined) continue;
+    expandWhere((o) =>
+      !o.footnote && o.parts[0]?.quantity.kind === 'amount' && o.parts[0].foodText.trim() === food
+        ? { note, sure: false }
+        : null,
+    );
+  }
+  return result;
 }

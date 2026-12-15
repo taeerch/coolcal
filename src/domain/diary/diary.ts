@@ -140,6 +140,34 @@ export function mealState(
   return day.hasEntries ? 'skippedAuto' : 'notStarted';
 }
 
+/** How many options of an item the plan allows on one day: chooseOne 1, chooseN n, free all. */
+const allowed = (component: Component) =>
+  component.selection.kind === 'chooseOne'
+    ? 1
+    : component.selection.kind === 'chooseN'
+      ? component.selection.n
+      : component.options.length;
+
+/**
+ * Which logged options of an item are within the plan and which are on top of it (owner, DL-81). Once the
+ * plan's portion is logged (one option of a "choose one"), another option is an extra, not a swap: the first
+ * logged options count, by time. `full`: no more options fit, so the others are shown as done.
+ */
+export function componentUse(
+  component: Component,
+  entries: readonly DiaryEntry[],
+): { readonly full: boolean; readonly extra: ReadonlySet<string> } {
+  const first = new Map<string, string>();
+  for (const e of live(entries))
+    if (isPlanRef(e.plan) && e.plan.componentKey === component.key) {
+      const seen = first.get(e.plan.optionKey);
+      if (seen === undefined || e.loggedAt < seen) first.set(e.plan.optionKey, e.loggedAt);
+    }
+  const order = [...first].sort((a, b) => a[1].localeCompare(b[1])).map(([key]) => key);
+  const n = allowed(component);
+  return { full: order.length >= n, extra: new Set(order.slice(n)) };
+}
+
 /** Live entries of the day that no meal of the given plan template accounts for (e.g. the plan changed). */
 export function otherEntries(entries: readonly DiaryEntry[], meals: readonly Meal[]): DiaryEntry[] {
   const keys = new Set(

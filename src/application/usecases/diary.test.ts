@@ -169,10 +169,13 @@ describe('diary use cases', () => {
     expect(announced).toHaveBeenCalledTimes(2);
   });
 
-  it('CHK-2: in a "choose one" item, checking an option unchecks the other', async () => {
+  it('CHK-2, DL-81: in a "choose one" item, another option is logged as an extra, not a swap', async () => {
     const { diary } = await setup();
     await diary.toggleOption(day, opt('breakfast', 'bread', 'slices'));
     await diary.toggleOption(day, opt('breakfast', 'bread', 'crackers'));
+    expect(await amounts(diary)).toEqual(['synthetic bread:2', 'synthetic crackers:unquantified']);
+    // A swap is untick, then tick.
+    await diary.toggleOption(day, opt('breakfast', 'bread', 'slices'));
     expect(await amounts(diary)).toEqual(['synthetic crackers:unquantified']);
   });
 
@@ -199,7 +202,9 @@ describe('diary use cases', () => {
     const chicken = opt('lunch', 'grain', 'chicken');
     await diary.stepOption(day, chicken, 1); // an exact amount: + on an unlogged row logs the amount + one step
     expect(await amounts(diary)).toEqual(['synthetic chicken:190']);
-    await diary.stepOption(day, rice, 1); // choose one: the chicken goes
+    await diary.stepOption(day, rice, 1); // choose one: the rice is an extra; the chicken stays (DL-81)
+    expect(await amounts(diary)).toEqual(['synthetic chicken:190', 'synthetic rice:3']);
+    await diary.toggleOption(day, chicken);
     expect(await amounts(diary)).toEqual(['synthetic rice:3']);
   });
 

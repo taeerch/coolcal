@@ -3,7 +3,16 @@
  * Every function returns a new tree; nothing is changed in place. Positions are array indexes.
  */
 import type { Quantity } from '../units/quantity';
-import type { Component, Confidence, DayTemplate, Meal, OptionPart, PlanOption } from './plan';
+import type {
+  Component,
+  Confidence,
+  DayTemplate,
+  Meal,
+  OptionPart,
+  PlanOption,
+  PlanProblem,
+  PlanProblemCode,
+} from './plan';
 
 export interface OptionAt {
   readonly t: number;
@@ -104,6 +113,160 @@ export function locateOption(ts: readonly DayTemplate[], key: string): OptionAt 
         if (o >= 0) return { t, m, c, o };
       }
   return undefined;
+}
+
+// ---- Twins: the same item on another day type (owner, DL-78) ----
+
+const content = (o: PlanOption) =>
+  JSON.stringify([o.parts, o.constraints, o.note ?? null, o.footnote ?? null, o.importInfo?.confidence ?? null]);
+
+/**
+ * The same option on the other day types: in a meal of the same name, with the same content. A Friday menu
+ * that repeats most of the week's meals then needs each fix once. At most one twin per day type.
+ */
+export function twinsOf(ts: readonly DayTemplate[], at: OptionAt): OptionAt[] {
+  const meal = ts[at.t]?.meals[at.m];
+  const option = meal?.components[at.c]?.options[at.o];
+  if (!meal || !option) return [];
+  const name = meal.name.trim();
+  const same = content(option);
+  const twins: OptionAt[] = [];
+  ts.forEach((template, t) => {
+    if (t === at.t) return;
+    for (const [m, other] of template.meals.entries()) {
+      if (other.name.trim() !== name) continue;
+      for (const [c, component] of other.components.entries()) {
+        const o = component.options.findIndex((x) => content(x) === same);
+        if (o >= 0) {
+          twins.push({ t, m, c, o });
+          return;
+        }
+      }
+    }
+  });
+  return twins;
+}
+
+/** Applies an edit at an option and, when `linked`, at its twins (found before the edit changes it). */
+export function editLinked(
+  ts: readonly DayTemplate[],
+  at: OptionAt,
+  linked: boolean,
+  fn: (ts: DayTemplate[], at: OptionAt) => DayTemplate[],
+): DayTemplate[] {
+  const twins = linked ? twinsOf(ts, at) : [];
+  // Twins are on other day types, so an edit at one never moves the others.
+  return [at, ...twins].reduce((acc, place) => fn(acc, place), [...ts]);
+}
+
+/** Replaces an option by several (e.g. a footnote's list), in its place. */
+export const replaceOption = (ts: readonly DayTemplate[], at: OptionAt, options: readonly PlanOption[]) =>
+  editComponent(ts, at.t, at.m, at.c, (x) => ({
+    ...x,
+    options: [...x.options.slice(0, at.o), ...options, ...x.options.slice(at.o + 1)],
+  }));
+
+/**
+ * Takes part `p` out of a composite option into an item of its own, right after this one: "cottage + vegetables"
+ * means vegetables on top of the portion, not as part of it (owner, DL-79). The meal gets that item once.
+ */
+export function separatePart(
+  ts: readonly DayTemplate[],
+  at: OptionAt,
+  p: number,
+  keys: { component: string; option: string },
+  confidence?: Readonly<Record<string, Confidence>>,
+): DayTemplate[] {
+  const option = ts[at.t]?.meals[at.m]?.components[at.c]?.options[at.o];
+  const part = option?.parts[p];
+  if (!option || !part || option.parts.length < 2) return [...ts];
+  const without = editOption(ts, at, (o) => {
+    const parts = removeAt(o.parts, p);
+    if (!o.importInfo) return { ...o, parts };
+    // The part taken out may have been what was flagged; what is left is judged by itself again.
+    const rest = { ...o.importInfo.confidence };
+    const restHasAmounts = parts.every((x) => x.quantity.kind !== 'unquantified');
+    if (rest.quantity === 'missing' && part.quantity.kind === 'unquantified' && restHasAmounts)
+      rest.quantity = 'parsed';
+    return { ...o, parts, importInfo: { ...o.importInfo, confidence: rest } };
+  });
+  const food = part.foodText.trim();
+  const meal = without[at.t]?.meals[at.m];
+  const exists = meal?.components.some(
+    (c) =>
+      c.options.length === 1 && c.options[0]?.parts.length === 1 && c.options[0].parts[0]?.foodText.trim() === food,
+  );
+  if (exists) return without;
+  const separate: Component = {
+    key: keys.component,
+    selection: { kind: 'chooseOne' },
+    options: [
+      {
+        key: keys.option,
+        parts: [part],
+        constraints: [],
+        ...(confidence && option.importInfo
+          ? { importInfo: { ...option.importInfo, confidence: { ...confidence } } }
+          : {}),
+      },
+    ],
+  };
+  return editMeal(without, at.t, at.m, (x) => ({
+    ...x,
+    components: [...x.components.slice(0, at.c + 1), separate, ...x.components.slice(at.c + 1)],
+  }));
+}
+
+/** Where the problems that stop activation are, with the first reason at each place, to mark them (owner, DL-80). */
+export interface ProblemPlaces {
+  readonly options: ReadonlyMap<string, PlanProblemCode>;
+  readonly meals: ReadonlyMap<string, PlanProblemCode>;
+  /** Problems of a day type itself (name, no meals), by its index */
+  readonly templates: ReadonlyMap<number, PlanProblemCode>;
+  /** Weekdays covered by no day type, or by two */
+  readonly weekdays: readonly { readonly code: PlanProblemCode; readonly day: number }[];
+  /** The first place, to jump to */
+  readonly first?:
+    | { readonly kind: 'option'; readonly key: string }
+    | { readonly kind: 'meal'; readonly key: string }
+    | { readonly kind: 'template'; readonly t: number };
+}
+
+export function problemPlaces(ts: readonly DayTemplate[], problems: readonly PlanProblem[]): ProblemPlaces {
+  const options = new Map<string, PlanProblemCode>();
+  const meals = new Map<string, PlanProblemCode>();
+  const templates = new Map<number, PlanProblemCode>();
+  const weekdays: { code: PlanProblemCode; day: number }[] = [];
+  let first: ProblemPlaces['first'];
+  const note = <K>(map: Map<K, PlanProblemCode>, key: K, code: PlanProblemCode) => {
+    if (!map.has(key)) map.set(key, code);
+  };
+  for (const problem of problems) {
+    const weekday = /^weekday:(\d)$/.exec(problem.at);
+    if (weekday) {
+      weekdays.push({ code: problem.code, day: Number(weekday[1]) });
+      first ??= { kind: 'template', t: 0 };
+      continue;
+    }
+    const path = /^t(\d+)(?:\.m(\d+))?(?:\.c(\d+))?(?:\.o(\d+))?/.exec(problem.at);
+    if (!path) continue;
+    const t = Number(path[1]);
+    const meal = path[2] !== undefined ? ts[t]?.meals[Number(path[2])] : undefined;
+    const component = path[3] !== undefined ? meal?.components[Number(path[3])] : undefined;
+    // A problem with an item as a whole is shown on its first option; with no options, on the meal.
+    const option = component?.options[path[4] !== undefined ? Number(path[4]) : 0];
+    if (option) {
+      note(options, option.key, problem.code);
+      first ??= { kind: 'option', key: option.key };
+    } else if (meal) {
+      note(meals, meal.key, problem.code);
+      first ??= { kind: 'meal', key: meal.key };
+    } else {
+      note(templates, t, problem.code);
+      first ??= { kind: 'template', t };
+    }
+  }
+  return { options, meals, templates, weekdays, ...(first ? { first } : {}) };
 }
 
 /** The next option to look at: the first "missing" one, else the first "uncertain" one (IMP-6). */

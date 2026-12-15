@@ -1,16 +1,23 @@
 // Draft edits for the plan editor (PLN-1, PLN-10, IMP-6, DL-74). Synthetic content only.
+/* eslint-disable @typescript-eslint/no-non-null-assertion -- fixtures are defined in this file */
 import { describe, expect, it } from 'vitest';
 import {
   confirmFields,
+  editLinked,
   editOption,
   firstFlagged,
   locateOption,
   newMeal,
   optionConfidence,
+  problemPlaces,
   removeAt,
+  replaceOption,
   reviewCounts,
+  separatePart,
   setPart,
   toggleWeekday,
+  twinsOf,
+  type OptionAt,
 } from './edit';
 import type { DayTemplate, PlanOption } from './plan';
 
@@ -90,5 +97,115 @@ describe('plan edits', () => {
     const first = editOption(ts, { t: 0, m: 0, c: 0, o: 0 }, (o) => confirmFields(o));
     expect(firstFlagged(first)).toBe('o2');
     expect(firstFlagged(editOption(first, { t: 0, m: 0, c: 0, o: 1 }, (o) => confirmFields(o)))).toBeUndefined();
+  });
+});
+
+describe('twins on other day types (DL-78), separate parts (DL-79), red marks (DL-80)', () => {
+  const part = (foodText: string, quantity: PlanOption['parts'][number]['quantity'] = { kind: 'unquantified' }) => ({
+    foodText,
+    quantity,
+  });
+  const cup = { kind: 'amount', amount: { kind: 'exact', value: 1 }, unit: { kind: 'piece', label: 'cup' } } as const;
+  const opt = (key: string, ...parts: PlanOption['parts']): PlanOption => ({ key, parts, constraints: [] });
+  const day = (key: string, meals: DayTemplate['meals']): DayTemplate => ({ key, name: key, weekdays: [], meals });
+  const meal = (key: string, name: string, ...options: PlanOption[][]): DayTemplate['meals'][number] => ({
+    key,
+    name,
+    optional: false,
+    allowEatenOut: false,
+    components: options.map((o, i) => ({ key: `${key}c${i}`, selection: { kind: 'chooseOne' }, options: o })),
+  });
+  const week = (): DayTemplate[] => [
+    day('regular', [
+      meal('r1', 'Lunch', [opt('a', part('rice')), opt('b', part('pasta'))]),
+      meal('r2', 'Dinner', [opt('c', part('soup'))]),
+    ]),
+    day('friday', [
+      meal('f1', 'Lunch ', [opt('x', part('bread'))], [opt('a2', part('rice')), opt('b2', part('pasta'))]),
+      meal('f2', 'Dinner', [opt('c2', part('fish'))]),
+    ]),
+  ];
+
+  it('finds the same option in a same-named meal of another day type, by content', () => {
+    expect(twinsOf(week(), { t: 0, m: 0, c: 0, o: 1 })).toEqual([{ t: 1, m: 0, c: 1, o: 1 }]);
+    expect(twinsOf(week(), { t: 0, m: 1, c: 0, o: 0 })).toEqual([]); // same meal, different food
+    expect(twinsOf(week(), { t: 0, m: 5, c: 0, o: 0 })).toEqual([]);
+  });
+
+  it('an edit applies to the twins too, or only here', () => {
+    const rename = (ts: DayTemplate[], at: OptionAt) =>
+      editOption(ts, at, (o) => ({ ...o, parts: [part('brown rice')] }));
+    const both = editLinked(week(), { t: 0, m: 0, c: 0, o: 0 }, true, rename);
+    expect(both[0]!.meals[0]!.components[0]!.options[0]!.parts[0]!.foodText).toBe('brown rice');
+    expect(both[1]!.meals[0]!.components[1]!.options[0]!.parts[0]!.foodText).toBe('brown rice');
+    const one = editLinked(week(), { t: 0, m: 0, c: 0, o: 0 }, false, rename);
+    expect(one[1]!.meals[0]!.components[1]!.options[0]!.parts[0]!.foodText).toBe('rice');
+  });
+
+  it('replaces an option by several, in its place', () => {
+    const ts = replaceOption(week(), { t: 0, m: 0, c: 0, o: 0 }, [opt('p', part('p')), opt('q', part('q'))]);
+    expect(ts[0]!.meals[0]!.components[0]!.options.map((o) => o.key)).toEqual(['p', 'q', 'b']);
+  });
+
+  it('takes a part out into its own item after this one, once per meal; the rest is no longer "missing"', () => {
+    const flagged: PlanOption = {
+      ...opt('k', part('cottage', cup), part('greens')),
+      importInfo: { sourceLine: 'l', confidence: { foodText: 'parsed', quantity: 'missing' } },
+    };
+    const ts = [day('d', [meal('m', 'Lunch', [flagged, { ...flagged, key: 'k2' }], [opt('z', part('bread'))])])];
+    const once = separatePart(
+      ts,
+      { t: 0, m: 0, c: 0, o: 0 },
+      1,
+      { component: 'nc', option: 'no' },
+      { quantity: 'uncertain' },
+    );
+    const comps = once[0]!.meals[0]!.components;
+    expect(comps.map((c) => c.key)).toEqual(['mc0', 'nc', 'mc1']);
+    expect(comps[0]!.options[0]!.parts).toEqual([part('cottage', cup)]);
+    expect(comps[0]!.options[0]!.importInfo?.confidence.quantity).toBe('parsed');
+    expect(comps[1]!.options[0]).toMatchObject({
+      key: 'no',
+      parts: [part('greens')],
+      importInfo: { confidence: { quantity: 'uncertain' } },
+    });
+    // The meal has the greens already: the second option just loses its part.
+    const twice = separatePart(once, { t: 0, m: 0, c: 0, o: 1 }, 1, { component: 'nc2', option: 'no2' });
+    expect(twice[0]!.meals[0]!.components).toHaveLength(3);
+    expect(twice[0]!.meals[0]!.components[0]!.options[1]!.parts).toEqual([part('cottage', cup)]);
+    // Nothing to take out of a one-part option; no import details without them.
+    expect(separatePart(twice, { t: 0, m: 0, c: 2, o: 0 }, 0, { component: 'q', option: 'r' })).toEqual(twice);
+    const plain = separatePart(
+      [day('d', [meal('m', 'L', [opt('k', part('a', cup), part('b'))])])],
+      { t: 0, m: 0, c: 0, o: 0 },
+      1,
+      { component: 'c9', option: 'o9' },
+    );
+    expect(plain[0]!.meals[0]!.components[1]!.options[0]).toEqual(opt('o9', part('b')));
+    expect(plain[0]!.meals[0]!.components[0]!.options[0]).toEqual(opt('k', part('a', cup)));
+  });
+
+  it('places the problems that stop activation, with a reason, and the first one to go to', () => {
+    const ts = week();
+    const places = problemPlaces(ts, [
+      { code: 'emptyFoodText', at: 't0.m0.c0.o1.p0' },
+      { code: 'noOptions', at: 't1.m1.c0' },
+      { code: 'emptyName', at: 't1.m0' },
+      { code: 'emptyName', at: 't1' },
+      { code: 'weekdayNotCovered', at: 'weekday:5' },
+      { code: 'duplicateKey', at: 'templates' },
+    ]);
+    expect([...places.options]).toEqual([
+      ['b', 'emptyFoodText'],
+      ['c2', 'noOptions'],
+    ]);
+    expect([...places.meals]).toEqual([['f1', 'emptyName']]);
+    expect([...places.templates]).toEqual([[1, 'emptyName']]);
+    expect(places.weekdays).toEqual([{ code: 'weekdayNotCovered', day: 5 }]);
+    expect(places.first).toEqual({ kind: 'option', key: 'b' });
+    expect(problemPlaces(ts, [{ code: 'weekdayTwice', at: 'weekday:1' }]).first).toEqual({ kind: 'template', t: 0 });
+    expect(problemPlaces(ts, [{ code: 'noMeals', at: 't1' }]).first).toEqual({ kind: 'template', t: 1 });
+    expect(problemPlaces(ts, [{ code: 'noComponents', at: 't0.m1' }]).first).toEqual({ kind: 'meal', key: 'r2' });
+    expect(problemPlaces(ts, []).first).toBeUndefined();
   });
 });

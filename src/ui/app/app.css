@@ -548,6 +548,24 @@ details > summary {
 .option-chip.missing {
   border-inline-start: 4px solid var(--danger);
 }
+/* What still stops activation, after a try (owner, DL-80): red all round; the badge says why in words. */
+.option-chip.blocking,
+.meal-view.blocking,
+.template-line.blocking,
+.plan-menu .chip.blocking {
+  border: 2px solid var(--danger);
+  background: #fbeeea;
+}
+.meal-view.blocking,
+.template-line.blocking {
+  border-radius: 10px;
+  padding: 6px;
+}
+.reason {
+  color: var(--danger);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
 .or {
   color: var(--muted);
 }
@@ -698,6 +716,18 @@ details > summary {
 .step:disabled {
   opacity: 0.4;
 }
+/* The item's portion is logged (owner, DL-81): the other options are greyed, yet still open for an extra. */
+.check-row.used-up {
+  border-radius: 10px;
+  background: #eceeed;
+}
+.check-row.used-up .check-main {
+  color: #66706b; /* still 4.5:1 on white */
+}
+.check-row.used-up .box {
+  border-color: #c9cfcc;
+  background: #eef1ef;
+}
 .planned {
   flex-basis: 100%;
   padding-inline-start: 42px;
@@ -710,7 +740,8 @@ details > summary {
   gap: 8px;
 }
 /* An amount outside the plan (owner, DL-76); the plan's amount is written next to it, so colour is not the only sign. */
-.deviation {
+.deviation,
+.extra-note {
   color: var(--danger);
   font-weight: 700;
 }

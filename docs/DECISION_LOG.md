@@ -86,6 +86,11 @@
 | [DL-74](#dl-74) | After import: a review screen, or straight to the menu | UX / product | Decided (owner) |
 | [DL-75](#dl-75) | What the first Today checklist does, and what waits for the food catalogue | Scope / UX | Decided |
 | [DL-76](#dl-76) | When a logged amount counts as a change from the plan | UX | Decided (owner) |
+| [DL-77](#dl-77) | A generic item explained by a list footnote ("cooked legumes = …") | Import / product | Decided (owner) |
+| [DL-78](#dl-78) | Fixing the same item twice: the regular day and Friday | UX | Decided (owner) |
+| [DL-79](#dl-79) | "Cottage + vegetables": one portion, or a portion plus an item | Import / product | Decided (owner) |
+| [DL-80](#dl-80) | How a refused activation says what is wrong | UX | Decided (owner) |
+| [DL-81](#dl-81) | "Choose one" after the portion is logged: swap, block, or extra | UX / product | Decided (owner) |
 
 ---
 
@@ -786,3 +791,52 @@
 - **In one sentence:** "An amount outside what the plan allows is shown in red, with the plan's amount next to it; inside a range it is not a change."
 - **Status:** decided and built (2026-12-15). **Links:** CHK-8, CHK-15, DL-52, DL-54, DL-75.
 
+<a id="dl-77"></a>
+## DL-77 A generic item explained by a list footnote ("cooked legumes = …")
+- **Problem:** a plan item can name a group ("cooked legumes**") that a footnote lists ("** cooked legumes = item, item (N), …"). The owner wants each listed food as its own option. In her real plan OCR dropped the asterisks on the item, so the footnote was not tied to anything and ended up among the general instructions.
+- **Options:** (a) tie a footnote to an item only by its asterisks; (b) also guess the tie from the words the item and the footnote's term share; (c) no automatic split, only a button in the item's editor.
+- **Decision:** (b) plus (c). Tied by asterisks: split, and the items are taken as read. Tied by shared words: split only if every item the footnote fits has the same food (otherwise the guess is not made), and each new option is marked "check". Each new option keeps the item's amount and limits. The footnote stays in the plan's instructions as a rule. In the editor, an item whose food shares words with a list in the instructions shows "split by the note …", which also works on a plan imported earlier. ")3(" from right-to-left OCR is mended to "(3)"; an item with an unclosed bracket is marked "check".
+- **Why:** losing the asterisks is common in OCR, and the owner's plan is the case that matters. Marking guessed splits keeps a wrong guess visible, and the "same food everywhere" rule stops a footnote from splitting unrelated items.
+- **Trade-off:** a guessed split adds several "check" marks to confirm. A word-based guess could split the wrong item; it is marked, and the options can be deleted.
+- **In one sentence:** "A group like 'cooked legumes' becomes one option per food listed in its footnote, even when OCR lost the asterisk; a guessed split is marked for checking."
+- **Status:** decided and built (2026-12-15). On the owner's PDF (checked locally, structure only), the item became 7 options in both day types. **Links:** IMP-4, IMP-6, IMP-11, DL-78.
+
+<a id="dl-78"></a>
+## DL-78 Fixing the same item twice: the regular day and Friday
+- **Problem:** the plan's Friday section repeats most of the week's meals and differs mainly at dinner, so after an import every fix had to be made twice. On the owner's PDF, 26 of the 41 options of the regular day have an identical twin on Friday.
+- **Options:** (a) one Friday template that only overrides dinner and borrows the rest; (b) keep full templates, and apply an edit to the identical item on the other day types; (c) leave it.
+- **Decision:** (b). A twin is an option with the same content (food, amount, limits, notes, flags) in a meal of the same name on another day type. Edits, "this is right", deleting, splitting and separating apply to the twins too. The editor says so with a ticked box ("same change in: Friday"), which can be unticked to change one day only.
+- **Why:** (a) changes the plan model and the checklist for one plan's layout, and breaks when Friday really differs. (b) keeps each day type complete and works for any repeated section.
+- **Trade-off:** twins are found by equal content, so once two copies differ they are edited apart. Adding an option to an item is not copied.
+- **In one sentence:** "A fix on the regular day is made on the same item on Friday too, unless the box is unticked."
+- **Status:** decided and built (2026-12-15). **Links:** PLN-10, IMP-6, DL-74.
+
+<a id="dl-79"></a>
+## DL-79 "Cottage + vegetables": one portion, or a portion plus an item
+- **Problem:** a plan line like "1 cup cottage + vegetables" was read as one option with two parts. The vegetables have no amount, so the option was "missing" and blocked activation. The owner says the vegetables come on top of the protein portion of that meal.
+- **Options:** (a) keep composites and ask for an amount; (b) at import, take a "+ part" that has no amount out into an item of its own; (c) leave the import as is, with a button to separate a part.
+- **Decision:** (b) plus (c). At import, such a part becomes its own item right after, with "no amount stated", marked "check". If the meal already has that food as an item, it is not added twice. The editor has "separate item" on every part of a composite option.
+- **Why:** "+ vegetables" with no amount is how plans add free foods to a meal, and the button covers any case the rule gets wrong.
+- **Trade-off:** a "+ part" that really belongs to the portion becomes an item of its own; it is marked, and can be deleted.
+- **In one sentence:** "A '+ vegetables' with no amount becomes its own item in the meal, not part of the portion."
+- **Status:** decided and built (2026-12-15). **Links:** PLN-14, IMP-4, IMP-6, DL-77.
+
+<a id="dl-80"></a>
+## DL-80 How a refused activation says what is wrong
+- **Problem:** activation was refused with a full list of problems, each with its place ("Day › Meal › item: …"). The owner found it too long: a short line is enough, with the places to fix marked in red.
+- **Options:** (a) keep the list; (b) one line, and red marks on the menu; (c) one line, red marks, and a short reason at each mark.
+- **Decision:** (c). One line ("fix or confirm what is marked in red") and a "go to the next one" button. Each blocking place (item, meal, day type, the weekdays line) is outlined in red with a few words ("food name missing"). The marks follow the edits and go when fixed. Items marked "check" do not block, so they are not red.
+- **Why:** the reason sits where it is fixed, and words next to the colour keep it readable for people who do not see red (accessibility).
+- **Trade-off:** problems on another day type are seen when its chip (also red) is opened.
+- **In one sentence:** "A refused activation says one line; what blocks it is red in the menu, with a few words at each place."
+- **Status:** decided and built (2026-12-15). **Links:** IMP-6, DL-74.
+
+<a id="dl-81"></a>
+## DL-81 "Choose one" after the portion is logged: swap, block, or extra
+- **Problem:** in a "choose one" item, ticking a second option removed the first. The owner wants it clear that the portion is done: once one option is ticked, the others should look used up, but still be possible when she eats more than the plan.
+- **Options:** (a) keep the swap; (b) block the other options; (c) grey them, and log a tap on one as an extra on top of the plan.
+- **Decision:** (c). The other options of the item get a light grey row. Tapping one logs it as well, marked in red "beyond the plan: this item's portion is already ticked". A swap is untick, then tick. Which options are the portion is derived from the order they were logged, so no new data is stored.
+- **Why:** blocking would hide real eating, and the swap silently removed a logged food.
+- **Trade-off:** fixing a wrong tap is two taps instead of one.
+- **In one sentence:** "Once a 'choose one' item is ticked, its other options turn grey; ticking one anyway logs it as an extra, marked in red."
+- **Status:** decided and built (2026-12-15); verified in headless Edge at iPhone size. **Links:** CHK-2, CHK-8, DL-75, DL-76.

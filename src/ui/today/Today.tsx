@@ -7,6 +7,7 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import type { DayView, OptionRef } from '../../application/usecases/diary';
 import {
+  componentUse,
   mealEntries,
   mealState,
   optionEntries,
@@ -211,6 +212,8 @@ function MealCard({ meal, state, view }: { meal: Meal; state: MealState; view: D
 
 function ComponentRows({ meal, component, view }: { meal: Meal; component: Component; view: DayView }) {
   const { t } = useI18n();
+  // Once the item's portion is logged, its other options are greyed: still there for an extra (owner, DL-81).
+  const use = componentUse(component, mealEntries(view.entries, meal.key));
   return (
     <div className="check-item">
       {component.label && <p className="item-label">{component.label}</p>}
@@ -220,6 +223,8 @@ function ComponentRows({ meal, component, view }: { meal: Meal; component: Compo
           <OptionRow
             option={option}
             view={view}
+            done={use.full}
+            extra={use.extra.has(option.key)}
             refTo={{ mealKey: meal.key, componentKey: component.key, optionKey: option.key }}
           />
         </div>
@@ -228,7 +233,8 @@ function ComponentRows({ meal, component, view }: { meal: Meal; component: Compo
   );
 }
 
-function OptionRow({ option, view, refTo }: { option: PlanOption; view: DayView; refTo: OptionRef }) {
+function OptionRow(props: { option: PlanOption; view: DayView; refTo: OptionRef; done: boolean; extra: boolean }) {
+  const { option, view, refTo } = props;
   const { t, num } = useI18n();
   const { diary } = useServices();
   const logged = optionEntries(view.entries, refTo.componentKey, refTo.optionKey);
@@ -257,7 +263,7 @@ function OptionRow({ option, view, refTo }: { option: PlanOption; view: DayView;
   }
 
   return (
-    <div className={`check-row${checked ? ' checked' : ''}`}>
+    <div className={`check-row${checked ? ' checked' : props.done ? ' used-up' : ''}`}>
       {checkbox ? (
         <button
           type="button"
@@ -301,6 +307,7 @@ function OptionRow({ option, view, refTo }: { option: PlanOption; view: DayView;
         </span>
       )}
       {deviates && <span className="muted planned">{t('today.planned', { q: planned })}</span>}
+      {props.extra && <span className="extra-note planned">{t('today.extra')}</span>}
     </div>
   );
 }
