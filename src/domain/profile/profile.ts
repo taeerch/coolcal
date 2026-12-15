@@ -37,6 +37,8 @@ export interface GoalChange extends RecordMeta {
 export interface Settings extends RecordMeta {
   /** One tap on the glass adds this much (HYD-1, DL-48) */
   readonly waterGlassMl: number;
+  /** Optional daily target, in ml (HYD-3) */
+  readonly waterTargetMl?: number;
   /** Remind about a backup after this many days (DAT-5) */
   readonly backupReminderDays: number;
   readonly lastBackupAt?: Instant;

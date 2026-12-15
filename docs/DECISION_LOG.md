@@ -98,6 +98,7 @@
 | [DL-86](#dl-86) | Shipping the national food database: a committed snapshot | Data / build | Decided |
 | [DL-87](#dl-87) | Weights before cooking in search: last and warned, not hidden | Product / data | Decided |
 | [DL-88](#dl-88) | "A slice" when the database only knows thin, medium and thick slices | Data / UX | Decided |
+| [DL-89](#dl-89) | Water moved up, and what "−" removes | Product / roadmap | Decided (owner) |
 
 ---
 
@@ -918,3 +919,13 @@
 - **Trade-off:** a medium slice may not be her slice; the line under the item shows it so she can correct it.
 - **In one sentence:** "'A slice' counts as the medium slice of that food, and the screen says so."
 - **Status:** decided and built (2026-12-15). **Links:** NUT-4, DL-82.
+
+<a id="dl-89"></a>
+## DL-89 Water moved up, and what "−" removes
+- **Problem:** the owner looked for the water glasses on Today and they were not there: water was step 10 of the build order, after history, summaries and body measurements. Also, "−" next to the glass needs a rule when the day has drinks of different sizes.
+- **Options:** for the order, (a) keep it; (b) build water now, before the rest of the food catalogue. For "−", (a) remove the last drink; (b) remove the last drink of the usual glass size, else the last drink.
+- **Decision:** (b) for both. Water is on Today above the meals: a glass icon adds a glass of the size in settings, "−" asks "remove one glass?" and removes the last glass of that size, the total is in litres and, with a daily target set in Settings, "X of Y litres" with a bar. Under "drinks today" each drink can be changed or deleted, and another amount (e.g. a 500 ml bottle) added. An earlier day shown on Today gets its own drinks. Coffee stays in step 10.
+- **Why:** it is small, used every day, and the owner expected it. A typed bottle should not disappear because "−" was meant for a glass.
+- **Trade-off:** the rest of the food catalogue (substitutions, unplanned foods) waits a little longer.
+- **In one sentence:** "Water came forward because it is small and daily; '−' takes away a glass, not the bottle typed in after it."
+- **Status:** decided by the owner and built (2026-12-15). **Links:** HYD-1…HYD-3, DL-48, DL-65.

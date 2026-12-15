@@ -3,6 +3,7 @@
  * Restore = parse → validate (this file) → migrate → replace everything in one transaction.
  */
 import { z } from 'zod';
+import { MAX_DRINK_ML } from '../water/water';
 import { err, ok, type Result } from '../shared/result';
 import { isId } from '../shared/id';
 import { isInstant, type Instant } from '../shared/instant';
@@ -99,6 +100,7 @@ const RECORD_SCHEMAS: Partial<Record<StoreName, z.ZodType>> = {
   settings: z.strictObject({
     ...meta,
     waterGlassMl: finite.positive(),
+    waterTargetMl: finite.positive().optional(),
     backupReminderDays: z.number().int().positive(),
     lastBackupAt: instant.optional(),
     coffeeCountsAsWater: z.boolean(),
@@ -106,6 +108,7 @@ const RECORD_SCHEMAS: Partial<Record<StoreName, z.ZodType>> = {
     secaIntervalDays: z.number().int().positive(),
   }),
   goalChanges: z.strictObject({ ...meta, goal: z.enum(['cut', 'maintain', 'bulk']), effectiveFrom: day }),
+  waterEntries: z.strictObject({ ...meta, diaryDay: day, at: instant, ml: finite.positive().max(MAX_DRINK_ML) }),
   measurements: z.strictObject({
     ...meta,
     takenAt: instant,

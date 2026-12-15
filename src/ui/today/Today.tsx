@@ -20,6 +20,7 @@ import type { Component, Meal, PlanOption } from '../../domain/plan/plan';
 import { addDays, type DiaryDay } from '../../domain/shared/diaryDay';
 import { hasStepper, replacesCheckbox } from '../../domain/units/stepper';
 import { useQuery, useServices } from '../app/services';
+import { WaterCard } from './WaterCard';
 import { useI18n } from '../i18n/I18nProvider';
 import type { MessageKey } from '../i18n/messages';
 import { formatAmount, formatOption, formatPart, formatQuantity } from '../plan/format';
@@ -116,6 +117,7 @@ export function Today() {
       )}
       {view.status === 'loading' && <p className="muted">{t('loading')}</p>}
       {view.status === 'error' && <p role="alert">{t('error.generic')}</p>}
+      {data && <WaterCard day={data.day} />}
       {data && <DayBody view={data} />}
     </section>
   );

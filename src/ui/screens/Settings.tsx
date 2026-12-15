@@ -49,6 +49,8 @@ function SettingsForm({
   const { profile: uc } = useServices();
   const [glass, setGlass] = useState(String(settings.waterGlassMl));
   const [glassMsg, setGlassMsg] = useState<string>();
+  const [target, setTarget] = useState(settings.waterTargetMl ? String(settings.waterTargetMl / 1000) : '');
+  const [targetMsg, setTargetMsg] = useState<string>();
 
   const weekdays = Array.from({ length: 7 }, (_, d) => ({
     value: String(d),
@@ -57,6 +59,13 @@ function SettingsForm({
       new Date(Date.UTC(2027, 0, 3 + d)),
     ),
   }));
+
+  async function saveTarget() {
+    const litres = parseNumberInput(target);
+    if (litres === 'invalid') return setTargetMsg(t('settings.waterTargetInvalid'));
+    const r = await uc.updateWaterTarget(litres === undefined ? null : Math.round(litres * 1000));
+    setTargetMsg(r.ok ? t('saved') : t('settings.waterTargetInvalid'));
+  }
 
   async function saveGlass() {
     const ml = parseNumberInput(glass);
@@ -135,6 +144,22 @@ function SettingsForm({
         {glassMsg && (
           <p className="hint" role="status">
             {glassMsg}
+          </p>
+        )}
+      </TextField>
+      <TextField
+        label={t('settings.waterTarget')}
+        optionalLabel={t('optional')}
+        inputMode="decimal"
+        value={target}
+        onChange={setTarget}
+      >
+        <button type="button" className="secondary" onClick={() => void saveTarget()}>
+          {t('action.save')}
+        </button>
+        {targetMsg && (
+          <p className="hint" role="status">
+            {targetMsg}
           </p>
         )}
       </TextField>

@@ -14,6 +14,7 @@ import { profileUseCases } from '../../application/usecases/profile';
 import { planUseCases } from '../../application/usecases/plan';
 import { diaryUseCases } from '../../application/usecases/diary';
 import { foodUseCases } from '../../application/usecases/foods';
+import { waterUseCases } from '../../application/usecases/water';
 import { importUseCases } from '../../application/usecases/import';
 import { formatUuidV7 } from '../../domain/shared/id';
 import { Root } from './Root';
@@ -69,7 +70,18 @@ function renderApp(path = '/') {
   const { hook } = memoryLocation({ path });
   render(
     <Router hook={hook}>
-      <Root services={{ bus, profile, backup, plans, imports, diary, foods }} />
+      <Root
+        services={{
+          bus,
+          profile,
+          backup,
+          plans,
+          imports,
+          diary,
+          foods,
+          water: waterUseCases({ uow, clock, ids, bus }),
+        }}
+      />
     </Router>,
   );
   const laterDays = (days: number) => (now = new Date(now.getTime() + days * 86_400_000));
@@ -169,14 +181,29 @@ describe('settings (PRO-3, I18N-1, HYD-1, DAT-6)', () => {
   it('HYD-1: the water glass defaults to 250 ml and can be changed', async () => {
     const { profile } = await onboarded();
     const glass = screen.getByLabelText('גודל כוס מים (מ"ל)') as HTMLInputElement;
+    const save = () => within(glass.closest('.field') as HTMLElement).getByRole('button', { name: 'שמירה' });
     expect(glass.value).toBe('250');
     fireEvent.change(glass, { target: { value: '5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'שמירה' }));
+    fireEvent.click(save());
     expect(await screen.findByText('בין 10 ל-2000 מ"ל.')).toBeTruthy();
     fireEvent.change(glass, { target: { value: '300' } });
-    fireEvent.click(screen.getByRole('button', { name: 'שמירה' }));
+    fireEvent.click(save());
     expect(await screen.findByText('נשמר')).toBeTruthy();
     expect((await profile.getAppState()).settings?.waterGlassMl).toBe(300);
+  });
+
+  it('HYD-3: an optional daily water target in litres', async () => {
+    const { profile } = await onboarded();
+    const target = screen.getByLabelText(/יעד מים יומי/) as HTMLInputElement;
+    const save = () => within(target.closest('.field') as HTMLElement).getByRole('button', { name: 'שמירה' });
+    expect(target.value).toBe('');
+    fireEvent.change(target, { target: { value: '50' } });
+    fireEvent.click(save());
+    expect(await screen.findByText('ליטרים בין 0.1 ל-10, או ריק בלי יעד')).toBeTruthy();
+    fireEvent.change(target, { target: { value: '2.5' } });
+    fireEvent.click(save());
+    expect(await screen.findByText('נשמר')).toBeTruthy();
+    expect((await profile.getAppState()).settings?.waterTargetMl).toBe(2500);
   });
 
   it('DAT-6: shows storage protection and usage', async () => {

@@ -9,6 +9,7 @@ import type { Measurement } from '../../../domain/body/measurement';
 import type { Plan, PlanActivation, PlanVersion } from '../../../domain/plan/plan';
 import type { StoredFile } from '../../../domain/import/storedFile';
 import type { DiaryEntry, MealStatus } from '../../../domain/diary/diary';
+import type { WaterEntry } from '../../../domain/water/water';
 import type { Food, NutritionProfile } from '../../../domain/food/food';
 import { STORES, STORE_NAMES, type StoreDump, type StoreName } from '../../../domain/backup/backup';
 
@@ -102,6 +103,11 @@ export function memoryStorage(): MemoryStorage {
         listFoods: async () => all<Food>('foods'),
         getProfile: async (id) => all<NutritionProfile>('nutritionProfiles').find((p) => p.id === id),
         putProfile: async (p) => put('nutritionProfiles', p),
+      },
+      water: {
+        listDay: async (day) => all<WaterEntry>('waterEntries').filter((e) => e.diaryDay === day),
+        get: async (id) => all<WaterEntry>('waterEntries').find((e) => e.id === id),
+        put: async (e) => put('waterEntries', e),
       },
     };
   };

@@ -2,6 +2,7 @@
  * Onboarding, preferences, goal and storage use cases (PRO-1…PRO-5, DAT-6, ARCHITECTURE §4.4).
  * Each write runs in one transaction and announces its topics only after it commits.
  */
+import { validTargetMl } from '../../domain/water/water';
 import {
   DEFAULT_SETTINGS,
   goalOn,
@@ -141,7 +142,26 @@ export function profileUseCases({ uow, clock, ids, storage, bus }: Deps) {
         await r.settings.put({ ...settings, waterGlassMl: ml, updatedAt: toInstant(clock.now()) });
         return ok(undefined);
       });
-      if (result.ok) bus.publish(['settings']);
+      if (result.ok) bus.publish(['settings', 'water']);
+      return result;
+    },
+
+    /** HYD-3: the daily water target in ml, or null for none. */
+    async updateWaterTarget(ml: number | null): Promise<Result<void, 'invalid' | 'noProfile'>> {
+      if (ml !== null && !validTargetMl(ml)) return err('invalid');
+      const result = await uow.write(async (r) => {
+        const settings = await r.settings.get();
+        if (!settings) return err('noProfile' as const);
+        const next: { -readonly [K in keyof typeof settings]: (typeof settings)[K] } = {
+          ...settings,
+          updatedAt: toInstant(clock.now()),
+        };
+        if (ml === null) delete next.waterTargetMl;
+        else next.waterTargetMl = ml;
+        await r.settings.put(next);
+        return ok(undefined);
+      });
+      if (result.ok) bus.publish(['settings', 'water']);
       return result;
     },
 

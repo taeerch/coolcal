@@ -88,7 +88,7 @@ Conversion rules (NUT-4): g ↔ ml only with an explicit density; a piece or hou
 |---|---|---|
 | `UserProfile` | `birthYearMonth?`, `heightCm?`, `units: 'metric'\|'imperial'`, `locale: 'he'\|'en'`, `weekStart: 0..6` (default Sunday), `dayStartHour` (default 4) | One record in v1. The onboarding weight and waist become the first `Measurement`s (PRO-2). |
 | `GoalChange` | `goal: 'cut'\|'maintain'\|'bulk'`, `effectiveFrom: DiaryDay` | Append-only history (PRO-3). |
-| `Settings` | water presets (default glass 250 ml, DL-48), coffee types, backup reminder days (default 7), last backup instant, coffee-counts-as-water (default false), measurement intervals (7 / 14 days) | |
+| `Settings` | water glass (default 250 ml, DL-48), optional daily water target `waterTargetMl` (HYD-3), coffee types, backup reminder days (default 7), last backup instant, coffee-counts-as-water (default false), measurement intervals (7 / 14 days) | |
 
 ### 4.2 Food catalogue (NUT-*)
 
@@ -164,7 +164,7 @@ type TargetSet = Partial<Record<'energyKcal' | 'protein' | 'carbohydrate' | 'fat
 | Entity | Key fields | Rules |
 |---|---|---|
 | `Measurement` | `takenAt`, `diaryDay`, `kind: 'weight'\|'waist'\|'bodyFatPct'\|'muscleMass'`, `value` (kg / cm / % / kg), `device: 'homeScale'\|'seca'\|'tape'`, `site?: 'navel'`, `sessionId?`, `note?` | Trends are computed per `(kind, device)` and never merged (BOD-7). Body fat and muscle mass are optional (BOD-8, Could). |
-| `WaterEntry` | `diaryDay`, `at`, `ml`, `presetId?` | HYD-1…3. |
+| `WaterEntry` | `diaryDay`, `at`, `ml` | HYD-1…3. One record per tap or typed amount (1–3000 ml); edits in place, removal is a soft delete. "−" removes the last glass of the usual size, else the last drink (DL-89). |
 | `CoffeeEntry` | `diaryDay`, `at`, `coffeeTypeId`, `sizeMl`, `additions?: { milkFoodId?, milkMl?, sugarG? }`, `diaryEntryId?` | One linked `DiaryEntry` carries the nutrition. Deleting the coffee deletes the link in the same transaction (COF-2, US-9). |
 | `WorkoutProgram` | `workouts: [{ key: 'A'\|'B', name, description? }]`, `effectiveFrom` | WRK-1. |
 | `WorkoutDay` | `diaryDay` (unique), `value: 'A'\|'B'\|'rest'`, `extra?: { text, minutes? }`, `sessionId?` | No record = "no data" (WRK-2). `sessionId` leaves room for exercises/sets later (WRK-4). |

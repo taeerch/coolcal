@@ -2,6 +2,7 @@
 // Dexie runs on fake-indexeddb here; on the iPhone it runs on Safari's IndexedDB.
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { WaterEntry } from '../../domain/water/water';
 import type { DataStore, UnitOfWork } from '../../application/ports';
 import { STORES, STORE_NAMES } from '../../domain/backup/backup';
 import type { GoalChange, Settings, UserProfile } from '../../domain/profile/profile';
@@ -210,6 +211,24 @@ describe.each(adapters)('UnitOfWork contract: %s', (_name, make) => {
     // put replaces: a soft delete is a put with deletedAt.
     await uow.write((r) => r.diary.putEntry({ ...entry(61, '2027-01-05', '2027-01-05T09:00:00.000Z'), deletedAt: at }));
     expect((await uow.read((r) => r.diary.listEntries(day))).find((e) => e.id === id(61))?.deletedAt).toBe(at);
+  });
+
+  it('water: drinks of a day, by id, soft delete kept (HYD-1, HYD-2)', async () => {
+    const uow = make();
+    const drink = (n: number, diaryDay: string, ml: number) => ({ ...meta(n), diaryDay, at, ml }) as WaterEntry;
+    await uow.write(async (r) => {
+      await r.water.put(drink(91, '2027-01-05', 250));
+      await r.water.put(drink(92, '2027-01-05', 500));
+      await r.water.put(drink(93, '2027-01-06', 250));
+      await r.water.put({ ...drink(91, '2027-01-05', 250), deletedAt: at });
+    });
+    const day = await uow.read((r) => r.water.listDay('2027-01-05' as WaterEntry['diaryDay']));
+    expect(day.map((e) => [e.ml, e.deletedAt !== undefined]).sort()).toEqual([
+      [250, true],
+      [500, false],
+    ]);
+    expect((await uow.read((r) => r.water.get(id(93))))?.diaryDay).toBe('2027-01-06');
+    expect(await uow.read((r) => r.water.get(id(94)))).toBeUndefined();
   });
 
   it('foods: a food and its profile versions (NUT-7, NUT-10)', async () => {

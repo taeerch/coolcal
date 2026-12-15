@@ -10,6 +10,7 @@ import type { FoodUseCases } from '../../application/usecases/foods';
 import type { ImportUseCases } from '../../application/usecases/import';
 import type { PlanUseCases } from '../../application/usecases/plan';
 import type { ProfileUseCases } from '../../application/usecases/profile';
+import type { WaterUseCases } from '../../application/usecases/water';
 
 export interface AppServices {
   readonly profile: ProfileUseCases;
@@ -18,6 +19,7 @@ export interface AppServices {
   readonly imports: ImportUseCases;
   readonly diary: DiaryUseCases;
   readonly foods: FoodUseCases;
+  readonly water: WaterUseCases;
   readonly bus: ChangeBus;
 }
 

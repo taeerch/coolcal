@@ -8,6 +8,7 @@ import { memoryStorage } from '../../adapters/persistence/memory/unitOfWork';
 import { ChangeBus } from '../../application/changes';
 import { diaryUseCases } from '../../application/usecases/diary';
 import { foodUseCases } from '../../application/usecases/foods';
+import { waterUseCases } from '../../application/usecases/water';
 import { planUseCases } from '../../application/usecases/plan';
 import { profileUseCases } from '../../application/usecases/profile';
 import type { DayTemplate } from '../../domain/plan/plan';
@@ -141,11 +142,13 @@ async function renderToday(withPlan = true, fishLabel = false) {
     await plans.activate(id, '2027-01-01' as DiaryDay);
   }
   const diary = diaryUseCases({ uow, clock, ids, bus });
+  const water = waterUseCases({ uow, clock, ids, bus });
   const services = {
     bus,
     profile,
     plans,
     diary,
+    water,
     backup: { status: async () => ({ due: false }) },
   } as unknown as AppServices;
   render(
@@ -158,7 +161,7 @@ async function renderToday(withPlan = true, fishLabel = false) {
     </ServicesProvider>,
   );
   await screen.findByText(withPlan ? /מתוך/ : /עוד אין תפריט פעיל/);
-  return { diary, plans };
+  return { diary, plans, profile, water };
 }
 
 const meal = (name: string) => screen.getByRole('region', { name }) as HTMLElement;
@@ -289,5 +292,59 @@ describe('Today checklist', () => {
     fireEvent.click(box('2 פרוסות לחם מלא'));
     expect(await screen.findByText('עד עכשיו: לפחות ⁨180⁩ קלוריות · ⁨30⁩ גרם חלבון')).toBeTruthy();
     expect(screen.getByText('(לחלק מהפריטים עוד אין ערכים)')).toBeTruthy();
+  });
+});
+
+describe('water on Today (HYD-1…HYD-3)', () => {
+  const card = () => screen.getByRole('region', { name: 'מים' }) as HTMLElement;
+
+  it('HYD-1/HYD-2: a tap adds a glass; "−" asks first and removes the last glass', async () => {
+    const { water } = await renderToday(false);
+    await screen.findByRole('region', { name: 'מים' });
+    expect(within(card()).getByText('⁨0⁩ ליטר')).toBeTruthy();
+    const minus = within(card()).getByRole('button', { name: 'הסרת כוס מים' }) as HTMLButtonElement;
+    expect(minus.disabled).toBe(true);
+
+    fireEvent.click(within(card()).getByRole('button', { name: 'הוספת כוס מים (⁨250⁩ מ"ל)' }));
+    fireEvent.click(within(card()).getByRole('button', { name: 'הוספת כוס מים (⁨250⁩ מ"ל)' }));
+    expect(await within(card()).findByText('⁨0.5⁩ ליטר')).toBeTruthy();
+
+    fireEvent.click(minus);
+    fireEvent.click(within(card()).getByRole('button', { name: 'ביטול' }));
+    expect((await water.day()).totalMl).toBe(500); // cancelled: nothing removed
+    fireEvent.click(minus);
+    expect(within(card()).getByText('להסיר כוס אחת?')).toBeTruthy();
+    fireEvent.click(within(card()).getByRole('button', { name: 'כן, להסיר' }));
+    expect(await within(card()).findByText('⁨0.25⁩ ליטר')).toBeTruthy();
+  });
+
+  it('HYD-2: another amount, and the day’s drinks can be changed or deleted', async () => {
+    await renderToday(false);
+    await screen.findByRole('region', { name: 'מים' });
+    fireEvent.click(within(card()).getByText('שתייה היום (⁨0⁩)'));
+    expect(within(card()).getByText('עוד לא נרשמה שתייה היום.')).toBeTruthy();
+    const other = within(card()).getByLabelText('כמות אחרת (מ"ל)');
+    fireEvent.change(other, { target: { value: '9000' } });
+    fireEvent.click(within(card()).getByRole('button', { name: 'הוספה' }));
+    expect(await within(card()).findByText('מספר מ"ל בין 1 ל-3000')).toBeTruthy();
+    fireEvent.change(other, { target: { value: '500' } });
+    fireEvent.click(within(card()).getByRole('button', { name: 'הוספה' }));
+    expect(await within(card()).findByText('⁨0.5⁩ ליטר')).toBeTruthy();
+    expect(within(card()).getByText(/⁨500⁩ מ"ל/)).toBeTruthy();
+
+    fireEvent.click(within(card()).getByRole('button', { name: 'שינוי' }));
+    fireEvent.change(within(card()).getByLabelText('כמה מ"ל'), { target: { value: '330' } });
+    fireEvent.click(within(card()).getByRole('button', { name: 'שמירה' }));
+    expect(await within(card()).findByText('⁨0.33⁩ ליטר')).toBeTruthy();
+    fireEvent.click(within(card()).getByRole('button', { name: 'מחיקה' }));
+    expect(await within(card()).findByText('⁨0⁩ ליטר')).toBeTruthy();
+  });
+
+  it('HYD-3: with a target, the total reads "of" the target', async () => {
+    const { profile, water } = await renderToday(false);
+    await screen.findByRole('region', { name: 'מים' });
+    await profile.updateWaterTarget(2000);
+    await water.add(500);
+    expect(await within(card()).findByText('⁨0.5⁩ מתוך ⁨2⁩ ליטר')).toBeTruthy();
   });
 });

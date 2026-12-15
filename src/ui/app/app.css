@@ -795,3 +795,79 @@ details > summary {
   display: flex;
   align-items: center;
 }
+/* ---- Water on Today (HYD-1…HYD-3) ---- */
+.water-card {
+  gap: 8px;
+}
+.water-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.water-row h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.water-total {
+  flex: 1;
+  margin: 0;
+  font-weight: 700;
+}
+.water-buttons {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.water-buttons .round {
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 1.4rem;
+  line-height: 1;
+}
+.glass-button {
+  display: grid;
+  place-items: center;
+  inline-size: 56px;
+  block-size: 56px;
+  border: 2px solid var(--accent);
+  border-radius: 16px;
+  background: #e8f3f2;
+  color: var(--accent);
+  cursor: pointer;
+}
+.glass-button:active {
+  transform: scale(0.95);
+}
+.water-progress {
+  block-size: 8px;
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+}
+.water-progress span {
+  display: block;
+  block-size: 100%;
+  background: var(--accent);
+}
+.water-details > summary {
+  cursor: pointer;
+  color: var(--accent);
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.drink-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.drink-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 4px;
+  border-block-end: 1px solid var(--line);
+}

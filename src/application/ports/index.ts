@@ -9,6 +9,7 @@ import type { Plan, PlanActivation, PlanVersion } from '../../domain/plan/plan';
 import type { DiaryEntry, MealStatus } from '../../domain/diary/diary';
 import type { Food, NutritionProfile } from '../../domain/food/food';
 import type { ReferenceSet } from '../../domain/food/reference';
+import type { WaterEntry } from '../../domain/water/water';
 import type { DiaryDay } from '../../domain/shared/diaryDay';
 import type { StoredFile } from '../../domain/import/storedFile';
 import type { StoreDump } from '../../domain/backup/backup';
@@ -100,6 +101,13 @@ export interface FoodRepository {
   putProfile(profile: NutritionProfile): Promise<void>;
 }
 
+/** Water drunk on a day (HYD-*). Lists include soft-deleted records; the core filters them. */
+export interface WaterRepository {
+  listDay(day: DiaryDay): Promise<WaterEntry[]>;
+  get(id: Id): Promise<WaterEntry | undefined>;
+  put(entry: WaterEntry): Promise<void>;
+}
+
 export interface Repositories {
   readonly profile: ProfileRepository;
   readonly settings: SettingsRepository;
@@ -110,6 +118,7 @@ export interface Repositories {
   readonly files: FileRepository;
   readonly diary: DiaryRepository;
   readonly foods: FoodRepository;
+  readonly water: WaterRepository;
 }
 
 /**

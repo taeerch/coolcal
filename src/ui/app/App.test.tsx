@@ -26,6 +26,7 @@ function renderAt(path: string, locale: 'he' | 'en' = 'he') {
     backup: { status: async () => ({ due: false }) },
     diary: { day: async () => ({ day, today: day, plan: null, entries: [], skippedMeals: [] }) },
     foods: { list: async () => [] },
+    water: { day: async () => ({ day, drinks: [], totalMl: 0, glassMl: 250, targetMl: null }) },
   } as unknown as AppServices;
   return render(
     <ServicesProvider services={services}>
