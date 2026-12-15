@@ -117,7 +117,7 @@ Requirement IDs are stable and are referenced by tests and ADRs.
 | PLN-10 | **Day variants:** a plan version can hold more than one day template (e.g. a regular day and a Friday template with different meals). Each template is assigned to weekdays. The checklist uses the template for that diary day's weekday. | M |
 | PLN-11 | **Optional meals:** a meal can be marked optional ("if needed"). Skipping an optional meal is not counted as non-adherence. | M |
 | PLN-12 | **Quantity kinds:** an option's quantity can be exact (150 g), a count (2 slices, 2 eggs), household units (2 tablespoons), a range (2–3), a minimum (at least 2), "as much as you like" or **unquantified** ("a portion of fish"). Each kind is stored as written; none is converted to a number the dietitian didn't write. | M |
-| PLN-13 | **Item constraints and frequency limits** stored as written, e.g. "up to 100 kcal per item", fat-percentage descriptors ("5%"), "once a week". These are shown as guidance. Frequency limits can show a count for the current week. | S |
+| PLN-13 | **Item constraints and frequency limits** stored as written, e.g. "up to 100 kcal per item", "(preferably) at least 20 g protein", fat-percentage descriptors ("5%"), "once a week". These are shown as guidance. Per-portion limits are checked against the linked product's values and can be edited (owner, DL-83). Frequency limits can show a count for the current week. | S |
 | PLN-14 | **Composite options:** a single option can combine foods (e.g. "½ cup cottage cheese + vegetables"). Logging it creates entries for every part. | M |
 
 ### 4.4 Daily checklist (CHK)
@@ -150,7 +150,7 @@ Requirement IDs are stable and are referenced by tests and ADRs.
 | NUT-4 | Nutrient values are computed as `value_per_basis × quantity / basis_quantity`. Cross-unit conversion (ml ↔ g) needs an explicit density. Piece/serving units need an explicit gram weight. **No silent conversion.** When the weight is unknown, logging is **not blocked**: the entry keeps the unit as written, its nutrients are unknown (`null`), and totals show "≥ X (incomplete)" (NUT-6, DL-51). | M |
 | NUT-5 | **MVP: all quantities are weights as eaten, i.e. after cooking** (owner decision). Foods that are normally cooked must be linked only to cooked/prepared nutrition profiles. Foods eaten as they are (fruit, bread, cheese) use their ready-to-eat profile. Every profile still records its `state` field, so **raw/dry weights with conversion can be added later** without a migration. The matcher hides raw/dry profiles in the MVP. | M |
 | NUT-6 | A missing nutrient value is stored as `null`, not 0. Totals that include unknowns are marked "≥ value / incomplete". | M |
-| NUT-7 | Foods can be entered manually from a product label, with the label's basis (per 100 g / per serving). | M |
+| NUT-7 | Foods can be entered manually from a product label, with the label's basis (per 100 g / per serving), and the size of the product's own unit ("bottle = 250 ml") (owner, DL-82). | M |
 | NUT-8 | A bundled, offline reference dataset is available for search (see FEASIBILITY §4). Online lookups, if any, are optional. | M |
 | NUT-9 | Branded foods and generic foods are told apart in the UI. | S |
 | NUT-10 | Updating a food's profile creates a new profile version. Past diary entries keep their snapshot values. | M |

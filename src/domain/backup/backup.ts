@@ -8,6 +8,7 @@ import { isId } from '../shared/id';
 import { isInstant, type Instant } from '../shared/instant';
 import { isDiaryDay } from '../shared/diaryDay';
 import { diaryEntrySchema, mealStatusSchema } from '../diary/schema';
+import { foodSchema, nutritionProfileSchema } from '../food/schema';
 import { planActivationSchema, planSchema, planVersionSchema } from '../plan/schema';
 
 /** Every store and its primary key (DATA_MODEL §5). The Dexie schema must match this list (tested). */
@@ -121,6 +122,8 @@ const RECORD_SCHEMAS: Partial<Record<StoreName, z.ZodType>> = {
   planVersions: planVersionSchema,
   planActivations: planActivationSchema,
   diaryEntries: diaryEntrySchema,
+  foods: foodSchema,
+  nutritionProfiles: nutritionProfileSchema,
   mealStatuses: mealStatusSchema,
 };
 

@@ -33,6 +33,8 @@ export interface OptionPart {
 
 export type Constraint =
   | { readonly kind: 'maxKcalPerItem'; readonly kcal: number } // "up to 100 kcal"
+  // "at least 20 g protein"; `preferred`: "preferably", a wish of the plan, not a rule (owner, DL-83)
+  | { readonly kind: 'minProteinPerItem'; readonly grams: number; readonly preferred: boolean }
   | { readonly kind: 'frequency'; readonly times: number; readonly per: 'day' | 'week' } // "once a week"
   | { readonly kind: 'text'; readonly text: string };
 
@@ -221,9 +223,11 @@ export function finalizeProblems(version: Pick<PlanVersion, 'dayTemplates' | 'ta
             const ok =
               k.kind === 'maxKcalPerItem'
                 ? positive(k.kcal)
-                : k.kind === 'frequency'
-                  ? Number.isInteger(k.times) && k.times > 0
-                  : k.text.trim() !== '';
+                : k.kind === 'minProteinPerItem'
+                  ? positive(k.grams)
+                  : k.kind === 'frequency'
+                    ? Number.isInteger(k.times) && k.times > 0
+                    : k.text.trim() !== '';
             if (!ok) add('badConstraint', oAt);
           }
           o.parts.forEach((p, pi) => {

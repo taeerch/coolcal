@@ -212,6 +212,38 @@ describe.each(adapters)('UnitOfWork contract: %s', (_name, make) => {
     expect((await uow.read((r) => r.diary.listEntries(day))).find((e) => e.id === id(61))?.deletedAt).toBe(at);
   });
 
+  it('foods: a food and its profile versions (NUT-7, NUT-10)', async () => {
+    const uow = make();
+    const food = {
+      ...meta(81),
+      names: { he: 'synthetic drink' },
+      kind: 'custom' as const,
+      origin: { source: 'label' as const },
+      currentProfileId: id(83),
+      searchTokens: ['synthetic', 'drink'],
+    };
+    const profile = (n: number, version: number) => ({
+      ...meta(n),
+      foodId: id(81),
+      version,
+      basis: { quantity: 100, unit: 'ml' as const },
+      state: 'asSold' as const,
+      ediblePortion: true,
+      nutrients: { energyKcal: 50 + version, protein: null },
+      servings: [{ label: 'bottle', amount: 250 }],
+      capturedAt: at,
+    });
+    await uow.write(async (r) => {
+      await r.foods.putFood(food);
+      await r.foods.putProfile(profile(82, 1));
+      await r.foods.putProfile(profile(83, 2));
+    });
+    expect(await uow.read((r) => r.foods.listFoods())).toEqual([food]);
+    expect(await uow.read((r) => r.foods.getFood(id(81)))).toEqual(food);
+    expect((await uow.read((r) => r.foods.getProfile(id(83))))?.nutrients).toEqual({ energyKcal: 52, protein: null });
+    expect(await uow.read((r) => r.foods.getProfile(id(84)))).toBeUndefined();
+  });
+
   it('a read transaction refuses to write', async () => {
     const uow = make();
     await expect(uow.read((r) => r.profile.put(profile))).rejects.toThrow();

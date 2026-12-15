@@ -11,6 +11,7 @@ import {
   parseComponentLine,
   parsePlan,
   parseQuantity,
+  quantityFromText,
   weekdaysInHeading,
 } from './parsePlan';
 
@@ -161,7 +162,7 @@ describe('parsePlan: quantities as written (PLN-12, IMP-4)', () => {
     ];
     const { dayTemplates, instructions } = parsePlan([{ lines }], newKey);
     const opts = dayTemplates[0]!.meals[0]!.components[0]!.options;
-    expect(opts.map((o) => o.parts[0]!.foodText)).toEqual(['עדשים', 'חומוס (3)', 'שעועית', 'ביצה']);
+    expect(opts.map((o) => o.parts[0]!.foodText)).toEqual(['עדשים', 'חומוס', 'שעועית', 'ביצה']);
     for (const o of opts.slice(0, 3)) {
       expect(o.parts[0]!.quantity).toEqual({
         kind: 'amount',
@@ -190,7 +191,7 @@ describe('parsePlan: quantities as written (PLN-12, IMP-4)', () => {
       const opts = m.components[0]!.options;
       expect(opts.slice(0, 2).map((o) => [o.parts[0]!.foodText, o.importInfo?.confidence.foodText])).toEqual([
         ['עדשים', 'uncertain'],
-        ['חומוס (3', 'uncertain'],
+        ['חומוס', 'uncertain'],
       ]);
     }
   });
@@ -199,6 +200,62 @@ describe('parsePlan: quantities as written (PLN-12, IMP-4)', () => {
     const lines = ['ארוחת צהריים:', '100 גרם קטניות מבושלות / 50 גרם קטניות קלויות', '* קטניות = עדשים, חומוס'];
     const opts = parsePlan([{ lines }], newKey).dayTemplates[0]!.meals[0]!.components[0]!.options;
     expect(opts.map((o) => o.parts[0]!.foodText)).toEqual(['קטניות מבושלות', 'קטניות קלויות']);
+  });
+
+  it('DL-84: an item with its own calorie cap is one unit of itself, not the amount before it', () => {
+    const [yogurt, drink, egg] = parseComponentLine(
+      'גביע יוגורט / משקה סינתטי (עד 160 קלוריות, רצוי לפחות 20 גרם חלבון) / ביצה',
+      1,
+      newKey,
+      new Map(),
+    );
+    expect(yogurt!.parts[0]!.quantity).toMatchObject({ unit: { kind: 'piece', label: 'גביע' } });
+    expect(drink!.parts[0]).toEqual({
+      foodText: 'משקה סינתטי',
+      quantity: { kind: 'amount', amount: { kind: 'exact', value: 1 }, unit: { kind: 'piece', label: 'יחידה' } },
+    });
+    expect(drink!.importInfo?.confidence.quantity).toBe('uncertain');
+    expect(drink!.constraints).toEqual([
+      { kind: 'maxKcalPerItem', kcal: 160 },
+      { kind: 'minProteinPerItem', grams: 20, preferred: true },
+    ]);
+    // The unit does not carry on to the next alternative: the yogurt's cup does.
+    expect(egg!.parts[0]!.quantity).toEqual(yogurt!.parts[0]!.quantity);
+    expect(parseComponentLine('מעדן (לפחות 10 גרם חלבון)', 1, newKey, new Map())[0]!.constraints).toEqual([
+      { kind: 'minProteinPerItem', grams: 10, preferred: false },
+    ]);
+  });
+
+  it('DL-84: containers are units ("1 בקבוק", "בקבוק משקה", "2 שקיות")', () => {
+    expect(parseQuantity('1 בקבוק משקה')?.quantity).toMatchObject({ unit: { kind: 'piece', label: 'בקבוק' } });
+    expect(parseQuantity('בקבוק משקה')?.quantity).toMatchObject({
+      amount: { kind: 'exact', value: 1 },
+      unit: { kind: 'piece', label: 'בקבוק' },
+    });
+    expect(parseQuantity('2 שקיות תה')?.rest).toBe('תה');
+  });
+
+  it('DL-84: an amount typed by hand, in the plan’s own words', () => {
+    const piece = (label: string, value = 1) => ({
+      kind: 'amount',
+      amount: { kind: 'exact', value },
+      unit: { kind: 'piece', label },
+    });
+    expect(quantityFromText('1 בקבוק')).toEqual(piece('בקבוק'));
+    expect(quantityFromText(' 2 גביעים ')).toEqual(piece('גביעים', 2));
+    expect(quantityFromText('3 פרוסות')).toEqual(piece('פרוסות', 3));
+    expect(quantityFromText('\u20681\u2069 יחידה')).toEqual(piece('יחידה'));
+    expect(quantityFromText('150 גרם')).toEqual({
+      kind: 'amount',
+      amount: { kind: 'exact', value: 150 },
+      unit: { kind: 'g' },
+    });
+    expect(quantityFromText('250 מ״ל')).toMatchObject({ unit: { kind: 'ml' } });
+    expect(quantityFromText('2-3 כפות')).toMatchObject({ amount: { kind: 'range', min: 2, max: 3 } });
+    expect(quantityFromText('עד 2 כפיות')).toMatchObject({ amount: { kind: 'upTo', max: 2 } });
+    expect(quantityFromText('חופשי')).toEqual({ kind: 'unlimited' });
+    // Not only an amount, or no amount at all
+    for (const text of ['', '1 בקבוק משקה', 'משקה', '0 גרם', '150']) expect(quantityFromText(text), text).toBeNull();
   });
 
   it('IMP-11: a "**" footnote is attached to the option that refers to it', () => {

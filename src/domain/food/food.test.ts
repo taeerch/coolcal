@@ -1,0 +1,176 @@
+// Foods from a product label, portions and the plan's per-portion limits (NUT-4, NUT-6, NUT-7, DL-82, DL-83).
+// Synthetic products only.
+import { describe, expect, it } from 'vitest';
+import type { Id } from '../shared/id';
+import type { Instant } from '../shared/instant';
+import type { Quantity } from '../units/quantity';
+import {
+  amountInBasis,
+  checkConstraint,
+  labelInputOf,
+  labelProblems,
+  nutrientsOf,
+  optionNutrients,
+  sameUnitWord,
+  servingFor,
+  tokensOf,
+  type Food,
+  type LabelInput,
+  type NutritionProfile,
+} from './food';
+
+const at = '2027-01-05T07:00:00.000Z' as Instant;
+const meta = (n: number) => ({ id: `id${n}` as Id, userId: 'u' as Id, createdAt: at, updatedAt: at });
+const drink: NutritionProfile = {
+  ...meta(1),
+  foodId: 'f1' as Id,
+  version: 1,
+  basis: { quantity: 100, unit: 'ml' },
+  state: 'asSold',
+  ediblePortion: true,
+  nutrients: { energyKcal: 56, protein: 10, carbohydrate: 2, fat: null },
+  servings: [{ label: 'בקבוק', amount: 250 }],
+  capturedAt: at,
+};
+const powder: NutritionProfile = {
+  ...drink,
+  ...meta(2),
+  foodId: 'f2' as Id,
+  basis: { quantity: 100, unit: 'g' },
+  nutrients: { energyKcal: 380, protein: 80 },
+  servings: [{ label: 'סקופ', amount: 30 }],
+};
+const amount = (value: number, unit: Extract<Quantity, { kind: 'amount' }>['unit']): Quantity => ({
+  kind: 'amount',
+  amount: { kind: 'exact', value },
+  unit,
+});
+const piece = (label: string) => ({ kind: 'piece', label }) as const;
+
+describe('label input (NUT-7)', () => {
+  const input: LabelInput = {
+    name: 'synthetic drink',
+    basisUnit: 'ml',
+    energyKcal: 56,
+    protein: 10,
+    carbohydrate: null,
+    fat: 0,
+    servings: [{ label: 'בקבוק', amount: 250 }],
+  };
+
+  it('needs a name, calories and a unit with a size; other values may stay unknown', () => {
+    expect(labelProblems(input)).toEqual([]);
+    expect(
+      labelProblems({
+        ...input,
+        name: ' ',
+        energyKcal: Number.NaN,
+        protein: -1,
+        carbohydrate: 2000,
+        fat: Number.POSITIVE_INFINITY,
+        servings: [{ label: 'בקבוק', amount: 0 }],
+      }),
+    ).toEqual(['name', 'energyKcal', 'protein', 'carbohydrate', 'fat', 'serving']);
+    expect(labelProblems({ ...input, servings: [{ label: '', amount: 250 }] })).toEqual(['serving']);
+  });
+
+  it('reads back per 100 from a profile kept on another basis', () => {
+    const food: Food = {
+      ...meta(3),
+      names: { en: 'synthetic' },
+      kind: 'custom',
+      origin: { source: 'label' },
+      currentProfileId: drink.id,
+      searchTokens: [],
+    };
+    expect(labelInputOf(food, { ...drink, basis: { quantity: 50, unit: 'ml' } })).toEqual({
+      name: 'synthetic',
+      basisUnit: 'ml',
+      energyKcal: 112,
+      protein: 20,
+      carbohydrate: 4,
+      fat: null,
+      servings: drink.servings,
+    });
+    expect(labelInputOf({ ...food, names: {} }, { ...drink, nutrients: {} }).energyKcal).toBe(0);
+  });
+
+  it('search words are lower case and unique', () => {
+    expect(tokensOf('Shake 2% shake, ZERO')).toEqual(['shake', '2%', 'zero']);
+  });
+});
+
+describe('amounts of a product (NUT-4)', () => {
+  it('a unit word matches the product unit, singular or plural', () => {
+    expect(sameUnitWord('בקבוקים', 'בקבוק')).toBe(true);
+    expect(sameUnitWord('כפות', 'כף')).toBe(true);
+    expect(sameUnitWord('כף', 'כפות')).toBe(true);
+    expect(sameUnitWord('פרוסות', 'פרוסה')).toBe(true);
+    expect(sameUnitWord('גביע', 'בקבוק')).toBe(false);
+    expect(servingFor(drink, piece('בקבוקים'))?.amount).toBe(250);
+    // "1 unit" means the product's one unit; with two units it is not clear which.
+    expect(servingFor(drink, piece('יחידה'))?.amount).toBe(250);
+    expect(servingFor({ servings: [...drink.servings, { label: 'פחית', amount: 330 }] }, piece('יחידה'))).toBe(
+      undefined,
+    );
+    expect(servingFor(drink, { kind: 'g' })).toBeUndefined();
+  });
+
+  it('converts to the basis without guessing', () => {
+    expect(amountInBasis(drink, 2, piece('בקבוק'))).toEqual({ ok: true, value: 500 });
+    expect(amountInBasis(drink, 300, { kind: 'ml' })).toEqual({ ok: true, value: 300 });
+    expect(amountInBasis(drink, 300, { kind: 'g' })).toEqual({ ok: false, error: 'needsDensity' });
+    expect(amountInBasis(drink, 1, piece('גביע'))).toEqual({ ok: false, error: 'unknownUnit' });
+  });
+
+  it('nutrients for an amount; a range counts at its lower number; no amount, no values', () => {
+    expect(nutrientsOf(drink, amount(1, piece('בקבוק')))).toEqual({
+      ok: true,
+      value: { energyKcal: 140, protein: 25, carbohydrate: 5, fat: null },
+    });
+    const range: Quantity = { kind: 'amount', amount: { kind: 'range', min: 1, max: 2 }, unit: piece('סקופ') };
+    expect(nutrientsOf(powder, range)).toEqual({ ok: true, value: { energyKcal: 114, protein: 24 } });
+    expect(nutrientsOf(drink, { kind: 'unlimited' })).toEqual({ ok: false, error: 'noAmount' });
+    expect(nutrientsOf(drink, amount(1, piece('גביע')))).toEqual({ ok: false, error: 'unknownUnit' });
+  });
+});
+
+describe('one portion and the plan limits (DL-83)', () => {
+  const profiles = new Map([
+    [drink.foodId, drink],
+    [powder.foodId, powder],
+  ]);
+  const part = (foodText: string, quantity: Quantity, foodId?: Id) => ({
+    foodText,
+    quantity,
+    ...(foodId ? { foodId } : {}),
+  });
+
+  it('sums the parts; a part without values makes it "at least"', () => {
+    const shake = [
+      part('powder', amount(1, piece('סקופ')), powder.foodId),
+      part('drink', amount(100, { kind: 'ml' }), drink.foodId),
+    ];
+    expect(optionNutrients(shake, profiles)).toEqual({ kcal: 170, protein: 34, complete: true, linked: true });
+    expect(optionNutrients([...shake, part('water', amount(150, { kind: 'ml' }))], profiles)).toMatchObject({
+      kcal: 170,
+      complete: false,
+    });
+    expect(optionNutrients([part('x', amount(1, piece('בקבוק')), 'gone' as Id)], profiles)).toMatchObject({
+      linked: false,
+      complete: false,
+    });
+  });
+
+  it('up to N kcal and at least N g protein: kept, over, under, or not known yet', () => {
+    const cap = { kind: 'maxKcalPerItem', kcal: 160 } as const;
+    const protein = { kind: 'minProteinPerItem', grams: 20, preferred: true } as const;
+    expect(checkConstraint(cap, { kcal: 140, protein: 25, complete: true })).toBe('ok');
+    expect(checkConstraint(cap, { kcal: 170, protein: 25, complete: false })).toBe('over');
+    expect(checkConstraint(cap, { kcal: 140, protein: 25, complete: false })).toBe('unknown');
+    expect(checkConstraint(protein, { kcal: 140, protein: 25, complete: false })).toBe('ok');
+    expect(checkConstraint(protein, { kcal: 140, protein: 15, complete: true })).toBe('under');
+    expect(checkConstraint(protein, { kcal: 140, protein: 15, complete: false })).toBe('unknown');
+    expect(checkConstraint({ kind: 'text', text: 'x' }, { kcal: 0, protein: 0, complete: true })).toBeNull();
+  });
+});

@@ -9,6 +9,7 @@ import type { Measurement } from '../../../domain/body/measurement';
 import type { Plan, PlanActivation, PlanVersion } from '../../../domain/plan/plan';
 import type { StoredFile } from '../../../domain/import/storedFile';
 import type { DiaryEntry, MealStatus } from '../../../domain/diary/diary';
+import type { Food, NutritionProfile } from '../../../domain/food/food';
 import { STORES, STORE_NAMES, type StoreDump, type StoreName } from '../../../domain/backup/backup';
 
 type State = Record<StoreName, Map<string, unknown>>;
@@ -94,6 +95,13 @@ export function memoryStorage(): MemoryStorage {
         putEntry: async (e) => put('diaryEntries', e),
         listMealStatuses: async (day) => all<MealStatus>('mealStatuses').filter((m) => m.diaryDay === day),
         putMealStatus: async (m) => put('mealStatuses', m),
+      },
+      foods: {
+        getFood: async (id) => all<Food>('foods').find((f) => f.id === id),
+        putFood: async (f) => put('foods', f),
+        listFoods: async () => all<Food>('foods'),
+        getProfile: async (id) => all<NutritionProfile>('nutritionProfiles').find((p) => p.id === id),
+        putProfile: async (p) => put('nutritionProfiles', p),
       },
     };
   };

@@ -7,6 +7,7 @@ import type { GoalChange, Settings, UserProfile } from '../../domain/profile/pro
 import type { Measurement } from '../../domain/body/measurement';
 import type { Plan, PlanActivation, PlanVersion } from '../../domain/plan/plan';
 import type { DiaryEntry, MealStatus } from '../../domain/diary/diary';
+import type { Food, NutritionProfile } from '../../domain/food/food';
 import type { DiaryDay } from '../../domain/shared/diaryDay';
 import type { StoredFile } from '../../domain/import/storedFile';
 import type { StoreDump } from '../../domain/backup/backup';
@@ -89,6 +90,15 @@ export interface DiaryRepository {
   putMealStatus(status: MealStatus): Promise<void>;
 }
 
+/** The food catalogue: foods and their profile versions (NUT-*). Lists include soft-deleted records. */
+export interface FoodRepository {
+  getFood(id: Id): Promise<Food | undefined>;
+  putFood(food: Food): Promise<void>;
+  listFoods(): Promise<Food[]>;
+  getProfile(id: Id): Promise<NutritionProfile | undefined>;
+  putProfile(profile: NutritionProfile): Promise<void>;
+}
+
 export interface Repositories {
   readonly profile: ProfileRepository;
   readonly settings: SettingsRepository;
@@ -98,6 +108,7 @@ export interface Repositories {
   readonly plans: PlanRepository;
   readonly files: FileRepository;
   readonly diary: DiaryRepository;
+  readonly foods: FoodRepository;
 }
 
 /**

@@ -6,6 +6,7 @@ import { memoryLocation } from 'wouter/memory-location';
 import { memoryStorage } from '../../adapters/persistence/memory/unitOfWork';
 import { ChangeBus } from '../../application/changes';
 import { diaryUseCases } from '../../application/usecases/diary';
+import { foodUseCases } from '../../application/usecases/foods';
 import { planUseCases } from '../../application/usecases/plan';
 import { profileUseCases } from '../../application/usecases/profile';
 import type { DayTemplate } from '../../domain/plan/plan';
@@ -93,7 +94,7 @@ const template: DayTemplate = {
   ],
 };
 
-async function renderToday(withPlan = true) {
+async function renderToday(withPlan = true, fishLabel = false) {
   // Tuesday 2027-01-05, 10:00 local.
   const clock = { now: () => new Date('2027-01-05T08:00:00Z'), utcOffsetMinutes: () => 120 };
   let n = 0;
@@ -109,12 +110,32 @@ async function renderToday(withPlan = true) {
   });
   await profile.completeOnboarding({ units: 'metric', locale: 'he', weightDevice: 'homeScale', goal: 'cut' });
   const plans = planUseCases({ uow, clock, ids, bus });
+  const foods = foodUseCases({ uow, clock, ids, bus });
+  let days = [template];
+  if (fishLabel) {
+    // A synthetic fish typed in from its label (DL-82): 120 kcal and 20 g protein per 100 g.
+    const saved = await foods.saveLabel({
+      name: 'דג',
+      basisUnit: 'g',
+      energyKcal: 120,
+      protein: 20,
+      carbohydrate: 0,
+      fat: null,
+      servings: [],
+    });
+    if (!saved.ok) throw new Error('not saved');
+    days = [
+      JSON.parse(
+        JSON.stringify(template).replace('"foodText":"דג"', `"foodText":"דג","foodId":"${saved.value.food.id}"`),
+      ),
+    ];
+  }
   if (withPlan) {
     const id = await plans.createDraft({
       name: 'סינתטי',
       source: { kind: 'manual' },
       instructions: [],
-      dayTemplates: [template],
+      dayTemplates: days,
     });
     await plans.activate(id, '2027-01-01' as DiaryDay);
   }
@@ -255,5 +276,17 @@ describe('Today checklist', () => {
   it('without a plan, it points to the plan screen', async () => {
     await renderToday(false);
     expect(screen.getByRole('link', { name: 'למסך התפריט' })).toBeTruthy();
+  });
+
+  it('DL-82: items with label values add up to the day’s calories and protein; others make it "at least"', async () => {
+    await renderToday(true, true);
+    expect(screen.getByText(/קלוריות יופיעו לפריטים שהוזנו להם ערכים/)).toBeTruthy();
+    const lunch = meal('ארוחת צהריים');
+    fireEvent.click(box('150 גרם דג'));
+    expect(await screen.findByText('עד עכשיו: ⁨180⁩ קלוריות · ⁨30⁩ גרם חלבון')).toBeTruthy();
+    expect(within(lunch).getByText('⁨180⁩ קלוריות')).toBeTruthy();
+    fireEvent.click(box('2 פרוסות לחם מלא'));
+    expect(await screen.findByText('עד עכשיו: לפחות ⁨180⁩ קלוריות · ⁨30⁩ גרם חלבון')).toBeTruthy();
+    expect(screen.getByText('(לחלק מהפריטים עוד אין ערכים)')).toBeTruthy();
   });
 });

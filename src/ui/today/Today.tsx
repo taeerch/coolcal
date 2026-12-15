@@ -15,6 +15,7 @@ import {
   outsidePlan,
   type MealState,
 } from '../../domain/diary/diary';
+import { roundNutrient, sumNutrients } from '../../domain/nutrition/nutrients';
 import type { Component, Meal, PlanOption } from '../../domain/plan/plan';
 import { addDays, type DiaryDay } from '../../domain/shared/diaryDay';
 import { hasStepper, replacesCheckbox } from '../../domain/units/stepper';
@@ -157,7 +158,7 @@ function DayBody({ view }: { view: DayView }) {
       ) : (
         <div className="day-summary" role="status">
           <strong>{t('today.progress', { done, total: meals.length })}</strong>
-          <span className="muted">{t('today.nutrientsLater')}</span>
+          <DayTotals entries={view.entries} />
         </div>
       )}
       {meals.map((meal, i) => (
@@ -249,6 +250,14 @@ function OptionRow(props: { option: PlanOption; view: DayView; refTo: OptionRef;
   // An amount outside the plan is shown in red, with the plan's amount next to it (owner, DL-76).
   const deviates = loggedText !== undefined && actual !== undefined && outsidePlan(part?.quantity, actual);
   const food = part?.foodText ?? formatOption(option, t, num);
+  const rowKcal = logged.map((e) => e.nutrients.energyKcal);
+  const kcal =
+    checked && rowKcal.every((v) => typeof v === 'number')
+      ? roundNutrient(
+          'energyKcal',
+          rowKcal.reduce<number>((a, v) => a + (v ?? 0), 0),
+        )
+      : undefined;
   let text: ReactNode = loggedText ?? formatOption(option, t, num);
   if (deviates && loggedText && actual?.kind === 'amount') {
     // "150 גרם חזה עוף": the amount is the start of the line ("3 ביצים": only the number is).
@@ -307,8 +316,28 @@ function OptionRow(props: { option: PlanOption; view: DayView; refTo: OptionRef;
         </span>
       )}
       {deviates && <span className="muted planned">{t('today.planned', { q: planned })}</span>}
+      {kcal !== undefined && <span className="muted planned">{t('today.rowKcal', { kcal: num(kcal) })}</span>}
       {props.extra && <span className="extra-note planned">{t('today.extra')}</span>}
     </div>
+  );
+}
+
+/** The day's calories and protein from the logged items that have values (owner, DL-82); "at least" if some lack them (NUT-6). */
+function DayTotals({ entries }: { entries: DayView['entries'] }) {
+  const { t, num } = useI18n();
+  const eaten = entries.filter((e) => e.kind !== 'eatenOut');
+  const totals = sumNutrients(eaten.map((e) => e.nutrients));
+  const known = eaten.some((e) => typeof e.nutrients.energyKcal === 'number');
+  if (!known) return <span className="muted">{t('today.nutrientsLater')}</span>;
+  const values = {
+    kcal: num(roundNutrient('energyKcal', totals.energyKcal.value)),
+    protein: num(roundNutrient('protein', totals.protein.value)),
+  };
+  return (
+    <span>
+      {t(totals.energyKcal.incomplete ? 'today.totalsAtLeast' : 'today.totals', values)}
+      {totals.energyKcal.incomplete && <span className="muted"> {t('today.totalsIncomplete')}</span>}
+    </span>
   );
 }
 

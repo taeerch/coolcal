@@ -95,7 +95,7 @@ Conversion rules (NUT-4): g ↔ ml only with an explicit density; a piece or hou
 | Entity | Key fields | Rules |
 |---|---|---|
 | `Food` | `names: { he?, en? }`, `kind: 'generic'\|'branded'\|'custom'`, `origin: { source: 'tzameret'\|'usda'\|'label'\|'user', sourceId?, datasetVersion? }`, `currentProfileId` | A reference-dataset food is **copied** into the user's database the first time it is used (DL-28). History and backups never depend on a dataset version. |
-| `NutritionProfile` | `foodId`, `version`, `basis: { quantity, unit: 'g'\|'ml' }`, `state: 'raw'\|'cooked'\|'dry'\|'prepared'\|'asSold'`, `ediblePortion: boolean`, `nutrients: NutrientValues`, `densityGPerMl?`, `householdUnits?: [{ id, label, grams }]`, `capturedAt` | **Immutable.** An edit creates `version + 1` and moves `currentProfileId` (NUT-10). The MVP matcher hides `raw`/`dry` (NUT-5). |
+| `NutritionProfile` | `foodId`, `version`, `basis: { quantity, unit: 'g'\|'ml' }`, `state: 'raw'\|'cooked'\|'dry'\|'prepared'\|'asSold'`, `ediblePortion: boolean`, `nutrients: NutrientValues`, `densityGPerMl?`, `servings: [{ label, amount }]` (the product's own units, `amount` in the basis unit: "bottle" = 250 ml; DL-82), `capturedAt` | **Immutable.** An edit creates `version + 1` and moves `currentProfileId` (NUT-10). The MVP matcher hides `raw`/`dry` (NUT-5). A plan or diary unit word matches a serving by its singular or plural form; "1 unit" means the only serving (DL-82). |
 | `FoodMatchMemory` | `normalizedText` → `foodId` | Remembers confirmed import matches (IMP-7). |
 
 The bundled reference dataset (ADR 0005) is a read-only static file, not an IndexedDB store.

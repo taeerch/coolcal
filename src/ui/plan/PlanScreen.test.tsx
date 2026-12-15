@@ -11,6 +11,7 @@ import type { OcrEngine } from '../../application/ports';
 import { importUseCases } from '../../application/usecases/import';
 import { planUseCases } from '../../application/usecases/plan';
 import { profileUseCases } from '../../application/usecases/profile';
+import { foodUseCases } from '../../application/usecases/foods';
 import { syntheticJpeg, syntheticPdf } from '../../domain/import/syntheticPdf.fixture';
 import { formatUuidV7 } from '../../domain/shared/id';
 import { ServicesProvider, type AppServices } from '../app/services';
@@ -47,7 +48,14 @@ async function renderPlan(pages: readonly (readonly string[])[] = PAGES) {
   await profile.completeOnboarding({ units: 'metric', locale: 'he', weightDevice: 'homeScale', goal: 'cut' });
   const ocr: OcrEngine = { version: 'fake', readPages: async () => pages.map((lines) => ({ lines: [...lines] })) };
   const plans = planUseCases({ uow, clock, ids, bus });
-  const services = { bus, profile, plans, imports: importUseCases({ ocr, plans, ids }) } as unknown as AppServices;
+  const foods = foodUseCases({ uow, clock, ids, bus });
+  const services = {
+    bus,
+    profile,
+    plans,
+    foods,
+    imports: importUseCases({ ocr, plans, ids }),
+  } as unknown as AppServices;
   const location = memoryLocation({ path: '/plan', record: true });
   render(
     <ServicesProvider services={services}>
@@ -63,7 +71,7 @@ async function renderPlan(pages: readonly (readonly string[])[] = PAGES) {
       </I18nProvider>
     </ServicesProvider>,
   );
-  return { plans, location };
+  return { plans, location, foods };
 }
 
 const choose = async (bytes: Uint8Array, name = 'plan.pdf') => {
@@ -254,5 +262,54 @@ describe('PDF import → the plan as a menu → plan in force', () => {
     fireEvent.change(screen.getByLabelText('מזון'), { target: { value: 'לחם' } });
     await waitFor(() => expect(screen.getAllByText('חסר שם מזון')).toHaveLength(1));
     expect(screen.getByRole('button', { name: /^2 פרוסות לחם$/ }).classList.contains('blocking')).toBe(false);
+  });
+
+  it('DL-82/DL-83/DL-84: type "1 בקבוק", enter the label, see one portion against the item’s limits', async () => {
+    await renderPlan([['ארוחת ביניים:', 'גביע יוגורט / משקה סינתטי (עד 160 קלוריות)']]);
+    await choose(syntheticPdf([syntheticJpeg(1)]));
+    await screen.findByRole('heading', PLAN_H1);
+
+    // A calorie-capped item is one unit of itself, not "1 cup" from the yogurt before it.
+    fireEvent.click(screen.getByRole('button', { name: /^1 יחידה משקה סינתטי/ }));
+    const editor = () => document.querySelector('.option-editor') as HTMLElement;
+    fireEvent.change(within(editor()).getByLabelText('כמות'), { target: { value: 'בקבוק אחד' } });
+    expect(within(editor()).getByText(/לא הבנתי את הכמות/)).toBeTruthy();
+    fireEvent.change(within(editor()).getByLabelText('כמות'), { target: { value: '1 בקבוק' } });
+    expect(screen.getByRole('button', { name: /^1 בקבוק משקה סינתטי \(עד/ })).toBeTruthy();
+
+    fireEvent.click(within(editor()).getByRole('button', { name: 'הזנת ערכים מהתווית' }));
+    expect((within(editor()).getByLabelText('שם המוצר') as HTMLInputElement).value).toBe('משקה סינתטי');
+    expect(
+      (within(editor().querySelector('.label-form') as HTMLElement).getByLabelText('יחידה') as HTMLInputElement).value,
+    ).toBe('בקבוק');
+    fireEvent.click(within(editor()).getByRole('button', { name: 'ל-100 מ"ל' }));
+    fireEvent.change(within(editor()).getByLabelText(/^קלוריות/), { target: { value: '56' } });
+    fireEvent.change(within(editor()).getByLabelText(/^חלבון/), { target: { value: '10' } });
+    fireEvent.change(within(editor()).getByLabelText('כמה מ"ל ביחידה'), { target: { value: '250' } });
+    expect(within(editor()).getByText('⁨בקבוק⁩ אחד = ⁨140⁩ קלוריות')).toBeTruthy();
+    fireEvent.click(within(editor()).getByRole('button', { name: 'שמירת המוצר' }));
+
+    expect(await within(editor()).findByText('מוצר: ⁨משקה סינתטי⁩')).toBeTruthy();
+    expect(within(editor()).getByText('מנה אחת: ⁨140⁩ קלוריות · ⁨25⁩ גרם חלבון')).toBeTruthy();
+    expect(within(editor()).getByText('עד ⁨160⁩ קלוריות: עומד ✓')).toBeTruthy();
+
+    // A limit the plan did not write can be added; a portion that breaks one says so.
+    fireEvent.change(within(editor()).getByLabelText(/לפחות כמה גרם חלבון/), { target: { value: '30' } });
+    expect(within(editor()).getByText('רצוי לפחות ⁨30⁩ גרם חלבון: פחות מזה')).toBeTruthy();
+    fireEvent.click(within(editor()).getByRole('button', { name: 'עריכת הערכים' }));
+    await waitFor(() => expect((within(editor()).getByLabelText(/^קלוריות/) as HTMLInputElement).value).toBe('56'));
+    fireEvent.change(within(editor()).getByLabelText(/^קלוריות/), { target: { value: '70' } });
+    fireEvent.click(within(editor()).getByRole('button', { name: 'שמירת המוצר' }));
+    expect(await within(editor()).findByText('עד ⁨160⁩ קלוריות: חורג')).toBeTruthy();
+
+    // The product can go on another item too.
+    fireEvent.click(screen.getByRole('button', { name: /^1 גביע יוגורט/ }));
+    fireEvent.change(within(editor()).getByLabelText('או מוצר ששמרת'), {
+      target: { value: (screen.getByRole('option', { name: 'משקה סינתטי' }) as HTMLOptionElement).value },
+    });
+    expect(await within(editor()).findByText('מוצר: ⁨משקה סינתטי⁩')).toBeTruthy();
+    expect(within(editor()).getByText(/לא ידוע כמה זה/)).toBeTruthy(); // a cup of a bottled product
+    fireEvent.click(within(editor()).getByRole('button', { name: 'הסרת המוצר' }));
+    expect(within(editor()).getByText('ערכים תזונתיים: עוד לא הוזנו.')).toBeTruthy();
   });
 });

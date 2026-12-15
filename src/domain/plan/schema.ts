@@ -53,6 +53,7 @@ const optionSchema = z.strictObject({
     .array(
       z.discriminatedUnion('kind', [
         z.strictObject({ kind: z.literal('maxKcalPerItem'), kcal: finite }),
+        z.strictObject({ kind: z.literal('minProteinPerItem'), grams: finite, preferred: z.boolean() }),
         z.strictObject({ kind: z.literal('frequency'), times: finite, per: z.enum(['day', 'week']) }),
         z.strictObject({ kind: z.literal('text'), text: text(500) }),
       ]),

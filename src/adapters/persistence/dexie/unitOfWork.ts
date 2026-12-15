@@ -74,6 +74,17 @@ function repositories(db: CoolcalDb): Repositories {
         await db.mealStatuses.put(st);
       },
     },
+    foods: {
+      getFood: (id) => db.foods.get(id),
+      putFood: async (f) => {
+        await db.foods.put(f);
+      },
+      listFoods: () => db.foods.toArray(),
+      getProfile: (id) => db.nutritionProfiles.get(id),
+      putProfile: async (p) => {
+        await db.nutritionProfiles.put(p);
+      },
+    },
   };
 }
 
@@ -90,6 +101,8 @@ export function dexieUnitOfWork(db: CoolcalDb): UnitOfWork {
     db.blobs,
     db.diaryEntries,
     db.mealStatuses,
+    db.foods,
+    db.nutritionProfiles,
   ];
   const repos = repositories(db);
   return {

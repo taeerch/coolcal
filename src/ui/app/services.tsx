@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import type { ChangeBus, ChangeTopic } from '../../application/changes';
 import type { BackupUseCases } from '../../application/usecases/backup';
 import type { DiaryUseCases } from '../../application/usecases/diary';
+import type { FoodUseCases } from '../../application/usecases/foods';
 import type { ImportUseCases } from '../../application/usecases/import';
 import type { PlanUseCases } from '../../application/usecases/plan';
 import type { ProfileUseCases } from '../../application/usecases/profile';
@@ -16,6 +17,7 @@ export interface AppServices {
   readonly plans: PlanUseCases;
   readonly imports: ImportUseCases;
   readonly diary: DiaryUseCases;
+  readonly foods: FoodUseCases;
   readonly bus: ChangeBus;
 }
 

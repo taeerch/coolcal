@@ -48,6 +48,17 @@ import { formatConstraint } from './format';
 import { ignoredLinesOf } from './importSession';
 import { PlanMenu, weekdayShortKey } from './PlanMenu';
 import { QuantityEditor } from './QuantityEditor';
+import { LimitsEditor, PartProduct, PortionCheck, profilesOf } from './ProductPanel';
+import type { FoodView } from '../../application/usecases/foods';
+import type { OptionPart } from '../../domain/plan/plan';
+
+/** A part with this food linked, or with none. */
+function withFood(part: OptionPart, foodId: Id | undefined): OptionPart {
+  if (foodId) return { ...part, foodId };
+  const rest: { -readonly [K in keyof OptionPart]: OptionPart[K] } = { ...part };
+  delete rest.foodId;
+  return rest;
+}
 
 const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const;
 const weekdayKey = (d: number) => `weekday.${d}` as MessageKey;
@@ -92,7 +103,11 @@ type Change = (fn: (ts: DayTemplate[]) => DayTemplate[]) => void;
 
 function Editor({ plan, version, inForce }: { plan: Plan; version: PlanVersion; inForce: boolean }) {
   const { t } = useI18n();
-  const { plans } = useServices();
+  const { plans, foods } = useServices();
+  const foodList = useQuery(
+    ['food'],
+    useCallback(() => foods.list(), [foods]),
+  );
   const [, navigate] = useLocation();
   const search = useSearch();
   // "?open=<option key>": the item tapped on the plan in force (keys stay the same in the copy, DL-31).
@@ -313,6 +328,7 @@ function Editor({ plan, version, inForce }: { plan: Plan; version: PlanVersion; 
               at={at}
               templates={templates}
               instructions={instructions}
+              foods={foodList.status === 'ready' ? foodList.data : []}
               change={change}
               newKey={plans.newKey}
               onOpen={(key) => openOption(key)}
@@ -589,6 +605,7 @@ function OptionEditor(props: {
   at: OptionAt;
   templates: readonly DayTemplate[];
   instructions: readonly string[];
+  foods: readonly FoodView[];
   change: Change;
   newKey: () => string;
   onOpen: (key: string) => void;
@@ -624,6 +641,11 @@ function OptionEditor(props: {
             value={part.quantity}
             onChange={(q) => update((o) => setPart(o, pi, { ...part, quantity: q }, 'quantity'))}
           />
+          <PartProduct
+            part={part}
+            foods={props.foods}
+            onLink={(foodId) => update((o) => ({ ...o, parts: replaceAt(o.parts, pi, (x) => withFood(x, foodId)) }))}
+          />
           {option.parts.length > 1 && (
             <div className="actions">
               <button
@@ -647,8 +669,15 @@ function OptionEditor(props: {
           )}
         </div>
       ))}
-      {option.constraints.length > 0 && (
-        <p className="muted">{option.constraints.map((c) => formatConstraint(c, t)).join(' · ')}</p>
+      <PortionCheck option={option} profiles={profilesOf(props.foods)} />
+      <LimitsEditor option={option} onChange={(constraints) => update((o) => ({ ...o, constraints }))} />
+      {option.constraints.some((c) => c.kind === 'frequency' || c.kind === 'text') && (
+        <p className="muted">
+          {option.constraints
+            .filter((c) => c.kind === 'frequency' || c.kind === 'text')
+            .map((c) => formatConstraint(c, t))
+            .join(' · ')}
+        </p>
       )}
       {option.footnote && <p className="muted">{t('review.footnote', { text: option.footnote })}</p>}
       {notes.map(({ text, note }) => (

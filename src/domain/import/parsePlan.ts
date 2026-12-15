@@ -10,7 +10,7 @@
 import { replaceOption, separatePart } from '../plan/edit';
 import { expandOption, parseListNote, sharedWords, type ListNote } from '../plan/footnote';
 import type { Confidence, Constraint, DayTemplate, Meal, OptionPart, PlanOption } from '../plan/plan';
-import type { Quantity, Unit } from '../units/quantity';
+import { quantityProblems, type Quantity, type Unit } from '../units/quantity';
 
 export interface OcrPageText {
   readonly lines: readonly string[];
@@ -122,7 +122,10 @@ const UNIT_WORDS: readonly [RegExp, (label: string) => Unit][] = [
   [/^(כפות|כף)$/, (l) => ({ kind: 'household', id: 'tbsp', label: l })],
   [/^(כפיות|כפית)$/, (l) => ({ kind: 'household', id: 'tsp', label: l })],
   [/^(כוסות|כוס)$/, (l) => ({ kind: 'household', id: 'cup', label: l })],
-  [/^(פרוסות|פרוסה|יחידות|יחידה|חתיכות|חתיכה|קופסאות|קופסה|קופסת|גביע|גביעים)$/, (l) => ({ kind: 'piece', label: l })],
+  [
+    /^(פרוסות|פרוסה|יחידות|יחידה|חתיכות|חתיכה|קופסאות|קופסה|קופסת|גביע|גביעים|בקבוק|בקבוקים|פחית|פחיות|שקית|שקיות|חבילה|חבילות|מנה|מנות|סקופ|סקופים)$/,
+    (l) => ({ kind: 'piece', label: l }),
+  ],
 ];
 /** "פרוסת לחם", "כוס חלב": a singular unit in construct form means one of it. */
 const CONSTRUCT_UNITS: readonly [RegExp, Unit][] = [
@@ -130,7 +133,7 @@ const CONSTRUCT_UNITS: readonly [RegExp, Unit][] = [
   [/^(כוס|כוסית)$/, { kind: 'household', id: 'cup', label: 'כוס' }],
   [/^כף$/, { kind: 'household', id: 'tbsp', label: 'כף' }],
   [/^כפית$/, { kind: 'household', id: 'tsp', label: 'כפית' }],
-  [/^(גביע|יחידת|קופסת|חתיכת|חופן|צנצנת)$/, { kind: 'piece', label: '' }],
+  [/^(גביע|יחידת|קופסת|חתיכת|חופן|צנצנת|בקבוק|פחית|שקית|חבילת|סקופ)$/, { kind: 'piece', label: '' }],
 ];
 const UNLIMITED = /(כמה שרוצים|כמה שרוצה|כמה שאפשר|חופשי|ללא הגבלה|לפי התיאבון|לפי הרצון)/;
 
@@ -230,6 +233,7 @@ function quantityAtStart(text: string, knownUnitOnly = false): QuantityResult | 
 // ---- Constraints (PLN-13) ----
 
 const KCAL_CAP = /\(?\s*עד\s*(\d+)\s*(?:קלוריות|קל'?|קק"ל)\s*\)?/;
+const MIN_PROTEIN = /\(?\s*(רצוי\s*)?לפחות\s*(\d+)\s*(?:גרם|גר'?|ג')\s*חלבון\s*\)?/;
 const FREQUENCY = /\(?\s*(פעם|פעמיים|\d+\s*פעמים)\s*(?:ב|ל)(שבוע|יום)\s*\)?/;
 
 function takeConstraints(text: string): { text: string; constraints: Constraint[] } {
@@ -239,6 +243,11 @@ function takeConstraints(text: string): { text: string; constraints: Constraint[
   if (kcal) {
     constraints.push({ kind: 'maxKcalPerItem', kcal: Number(kcal[1]) });
     t = t.replace(kcal[0], ' ');
+  }
+  const protein = MIN_PROTEIN.exec(t);
+  if (protein) {
+    constraints.push({ kind: 'minProteinPerItem', grams: Number(protein[2]), preferred: protein[1] !== undefined });
+    t = t.replace(protein[0], ' ');
   }
   const freq = FREQUENCY.exec(t);
   if (freq) {
@@ -280,6 +289,27 @@ function parsePart(
 }
 
 const FOOTNOTE_MARK = /(\*+)/;
+const ONE_UNIT: Quantity = {
+  kind: 'amount',
+  amount: { kind: 'exact', value: 1 },
+  unit: { kind: 'piece', label: 'יחידה' },
+};
+
+/**
+ * An amount typed by hand, in the plan's own words: "1 בקבוק", "150 גרם", "2-3 כפות", "חופשי" (owner, DL-84).
+ * Null when it is not only an amount.
+ */
+export function quantityFromText(raw: string): Quantity | null {
+  const text = normalizeLine(raw.replace(/[\u2066-\u2069]/g, ''));
+  if (!text) return null;
+  const found = parseQuantity(text);
+  if (!found) return null;
+  const unit = found.quantity.kind === 'amount' ? found.quantity.unit : undefined;
+  const label = unit && (unit.kind === 'piece' || unit.kind === 'household') ? unit.label : '';
+  const rest = found.rest.trim();
+  if (rest !== '' && rest !== label) return null;
+  return quantityProblems(found.quantity).length === 0 ? found.quantity : null;
+}
 
 /** One plan line → the options of one component. */
 export function parseComponentLine(
@@ -296,10 +326,15 @@ export function parseComponentLine(
     const mark = FOOTNOTE_MARK.exec(chunk)?.[1];
     const { text, constraints } = takeConstraints(chunk.replace(/\*+/g, ' '));
     const pieces = text.split(/\s*\+\s*/).filter((p) => p !== '');
-    const parsed = pieces.map((p) => parsePart(p, i > 0 && pieces.length === 1 ? inherited : undefined));
+    // "משקה (עד 160 קלוריות)": an item defined by a calorie cap is one unit of itself, not the amount of the
+    // alternative before it ("1 גביע יוגורט / משקה" is not "1 גביע משקה", owner DL-84).
+    const capped = constraints.some((c) => c.kind === 'maxKcalPerItem');
+    const fallback = capped ? ONE_UNIT : i > 0 ? inherited : undefined;
+    const parsed = pieces.map((p) => parsePart(p, pieces.length === 1 ? fallback : undefined));
     const only = parsed.length === 1 ? parsed[0] : undefined;
     // "20 גרם א / 2 כפות ב / ג": ג takes the nearest amount before it (2 כפות), not the first one (DL-72).
-    if (only && only.confidence.quantity !== 'missing') inherited = only.part.quantity;
+    if (only && only.confidence.quantity !== 'missing' && only.part.quantity !== ONE_UNIT)
+      inherited = only.part.quantity;
     const confidence: Record<string, Confidence> = {};
     for (const { confidence: c } of parsed) {
       for (const [field, value] of Object.entries(c)) {

@@ -1,7 +1,8 @@
 /**
  * Diary use cases for the Today checklist (CHK-1…CHK-15). Each write is one transaction and announces 'diary'.
  * Logging a planned option writes one entry per part (PLN-14) as a snapshot of the plan's food and amount
- * (NFR-6). In a "choose one" item, checking an option removes the others (CHK-2). Removing is a soft delete.
+ * (NFR-6), with the linked food's nutrients (NUT-4). In a "choose one" item, another option is an extra (DL-81).
+ * Removing is a soft delete.
  */
 import {
   loggedQuantity,
@@ -11,7 +12,10 @@ import {
   type DiaryEntry,
   type MealStatus,
 } from '../../domain/diary/diary';
-import type { Component, Meal, PlanOption } from '../../domain/plan/plan';
+import { nutrientsOf } from '../../domain/food/food';
+import type { NutrientValues } from '../../domain/nutrition/nutrients';
+import type { Component, Meal, OptionPart, PlanOption } from '../../domain/plan/plan';
+import type { Quantity } from '../../domain/units/quantity';
 import { diaryDayOf, type DiaryDay } from '../../domain/shared/diaryDay';
 import type { Id } from '../../domain/shared/id';
 import { toInstant } from '../../domain/shared/instant';
@@ -106,6 +110,22 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
     await r.plans.putVersion({ ...plan.version, lockedAt: at, updatedAt: at });
   }
 
+  /**
+   * The nutrients of an amount of a part's linked food, at the food's current values, kept in the entry as a
+   * snapshot (NFR-6, NUT-10). Without a linked food or a convertible amount they stay unknown (NUT-6).
+   */
+  async function nutrition(
+    r: Repositories,
+    part: OptionPart,
+    quantity: Quantity,
+  ): Promise<{ nutrients: NutrientValues; foodId?: Id; profileId?: Id }> {
+    const food = part.foodId ? await r.foods.getFood(part.foodId) : undefined;
+    const profile = food && !food.deletedAt ? await r.foods.getProfile(food.currentProfileId) : undefined;
+    if (!food || !profile) return { nutrients: {} };
+    const values = nutrientsOf(profile, quantity);
+    return { nutrients: values.ok ? values.value : {}, foodId: food.id, profileId: profile.id };
+  }
+
   /** New entries for every part of an option, at the plan's amount (or `value` for a single-part option). */
   async function logOption(r: Repositories, day: DiaryDay, found: Required<Found>, value?: number) {
     const { plan, meal, component, option } = found;
@@ -136,12 +156,10 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
           optionKey: option.key,
           partIndex,
         },
-        ...(part.foodId && { foodId: part.foodId }),
         foodName: part.foodText,
         prescribed: part.quantity,
         actual: { quantity },
-        // Unknown until the food catalogue exists (step 7): totals say "incomplete" (NUT-6).
-        nutrients: {},
+        ...(await nutrition(r, part, quantity)),
       };
       await r.diary.putEntry(entry);
     }
@@ -195,9 +213,15 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
           if (entry) await remove(r, [entry]);
         } else if (entry) {
           const at = toInstant(clock.now());
+          const quantity: Quantity = {
+            kind: 'amount',
+            amount: { kind: 'exact', value: next },
+            unit: part.quantity.unit,
+          };
           await r.diary.putEntry({
             ...entry,
-            actual: { quantity: { kind: 'amount', amount: { kind: 'exact', value: next }, unit: part.quantity.unit } },
+            actual: { quantity },
+            ...(await nutrition(r, part, quantity)),
             updatedAt: at,
           });
         } else await logOption(r, day, found.value as Required<Found>, next);

@@ -12,6 +12,7 @@ import { ChangeBus } from '../../application/changes';
 import { profileUseCases } from '../../application/usecases/profile';
 import { planUseCases } from '../../application/usecases/plan';
 import { diaryUseCases } from '../../application/usecases/diary';
+import { foodUseCases } from '../../application/usecases/foods';
 import { importUseCases } from '../../application/usecases/import';
 import { formatUuidV7 } from '../../domain/shared/id';
 import { Root } from './Root';
@@ -53,6 +54,7 @@ function renderApp(path = '/') {
   const plans = planUseCases({ uow, clock, ids, bus });
   const imports = importUseCases({ ocr: { version: 'none', readPages: async () => [] }, plans, ids });
   const diary = diaryUseCases({ uow, clock, ids, bus });
+  const foods = foodUseCases({ uow, clock, ids, bus });
   const profile = profileUseCases({
     uow,
     clock,
@@ -66,7 +68,7 @@ function renderApp(path = '/') {
   const { hook } = memoryLocation({ path });
   render(
     <Router hook={hook}>
-      <Root services={{ bus, profile, backup, plans, imports, diary }} />
+      <Root services={{ bus, profile, backup, plans, imports, diary, foods }} />
     </Router>,
   );
   const laterDays = (days: number) => (now = new Date(now.getTime() + days * 86_400_000));

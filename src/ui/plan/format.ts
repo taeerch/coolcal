@@ -62,6 +62,8 @@ export function formatPart(part: OptionPart, t: T, num: Num): string {
 
 export function formatConstraint(c: Constraint, t: T): string {
   if (c.kind === 'maxKcalPerItem') return t('constraint.maxKcal', { kcal: c.kcal });
+  if (c.kind === 'minProteinPerItem')
+    return t(c.preferred ? 'constraint.minProteinPreferred' : 'constraint.minProtein', { grams: c.grams });
   if (c.kind === 'frequency')
     return t(c.per === 'week' ? 'constraint.perWeek' : 'constraint.perDay', { times: c.times });
   return c.text;

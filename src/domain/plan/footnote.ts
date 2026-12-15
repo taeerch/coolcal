@@ -26,20 +26,34 @@ export function parseListNote(text: string): ListNote | null {
   if (!m?.[1] || !m[2]) return null;
   const items = m[2]
     .split(/\s*[,،]\s*/)
-    .map((raw) =>
-      raw
-        // OCR of right-to-left text sometimes turns "(5)" into ")5(".
-        .replace(/\)(\s*[\d.,%]+\s*)\(/g, '($1)')
-        .replace(/[\s.;]+$/, '')
-        .trim(),
-    )
+    .map(cleanItem)
     .filter((t) => t !== '');
   if (items.length < 2) return null;
-  const balanced = (t: string) => (t.match(/\(/g) ?? []).length === (t.match(/\)/g) ?? []).length;
   return {
     term: m[1].replace(/^\*+/, '').trim(),
-    items: items.map((t) => ({ text: t, sure: balanced(t) && /[֐-׿A-Za-z]/.test(t) })),
+    items: items.map((t) => ({ text: t, sure: /[\u0590-\u05FFA-Za-z]{2}/.test(t) })),
   };
+}
+
+/**
+ * One listed food, tidied (owner, DL-84): a bare number in brackets ("(3)", or ")3(" from right-to-left OCR) is
+ * dropped as noise, a bracket left open is closed, and a stray closing bracket goes.
+ */
+function cleanItem(raw: string): string {
+  const t = raw.replace(/\)\s*[\d.,%]+\s*\(/g, ' ').replace(/[\s.;:]+$/, '');
+  let open = 0;
+  let out = '';
+  for (const ch of t) {
+    if (ch === ')' && open === 0) continue;
+    if (ch === '(') open++;
+    if (ch === ')') open--;
+    out += ch;
+  }
+  out = out.replace(/\(\s*$/, '') + (/\(\s*\S/.test(out) && open > 0 ? ')'.repeat(open) : '');
+  return out
+    .replace(/\(\s*[\d.,%]*\s*\)/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /** How many words a food name shares with a footnote's term: 0 = unrelated. */

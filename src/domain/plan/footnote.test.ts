@@ -7,15 +7,23 @@ import type { PlanOption } from './plan';
 const grams = (value: number) => ({ kind: 'amount', amount: { kind: 'exact', value }, unit: { kind: 'g' } }) as const;
 
 describe('list footnotes (DL-77)', () => {
-  it('reads "term = a, b, c" and "term: a, b"; mends ")3(" from right-to-left OCR; flags an unclosed bracket', () => {
-    expect(parseListNote('** synthetic beans = red beans, peas )3(, lentils (2.')).toEqual({
+  it('reads "term = a, b, c" and "term: a, b"; drops bare numbers in brackets and balances brackets (DL-84)', () => {
+    expect(
+      parseListNote('** synthetic beans = red beans (4), peas )3(, lentils (2., broad beans (no skin, soy beans) x'),
+    ).toEqual({
       term: 'synthetic beans',
       items: [
         { text: 'red beans', sure: true },
-        { text: 'peas (3)', sure: true },
-        { text: 'lentils (2', sure: false },
+        { text: 'peas', sure: true },
+        { text: 'lentils', sure: true },
+        { text: 'broad beans (no skin)', sure: true },
+        { text: 'soy beans x', sure: true },
       ],
     });
+    expect(parseListNote('beans = (12%) peas, mung (dried')?.items.map((i) => i.text)).toEqual([
+      'peas',
+      'mung (dried)',
+    ]);
     expect(parseListNote('קטניות: עדשים, חומוס')?.items.map((i) => i.text)).toEqual(['עדשים', 'חומוס']);
   });
 
@@ -52,11 +60,11 @@ describe('list footnotes (DL-77)', () => {
       footnote: 'beans = peas, lentils',
     };
     let n = 0;
-    const note = parseListNote('beans = peas, lentils (2')!;
+    const note = parseListNote('beans = peas, x')!;
     const split = expandOption(option, note, () => `new${n++}`, true);
     expect(split.map((o) => [o.key, o.parts[0]!.foodText, o.importInfo?.confidence.foodText])).toEqual([
       ['o', 'peas', 'parsed'],
-      ['new0', 'lentils (2', 'uncertain'],
+      ['new0', 'x', 'uncertain'],
     ]);
     expect(split[1]!.constraints).toEqual(option.constraints);
     expect(split[1]!.parts[0]!.quantity).toEqual(grams(100));

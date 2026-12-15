@@ -32,7 +32,31 @@ const dump: StoreDump = {
   goalChanges: [{ ...meta(3), goal: 'cut', effectiveFrom: '2027-01-05' }],
   measurements: [{ ...meta(4), takenAt: at, diaryDay: '2027-01-05', kind: 'weight', value: 70.5, device: 'homeScale' }],
   meta: [{ key: 'userId', value: id(0) }],
-  foods: [{ id: id(5), name: 'synthetic food', anything: { nested: true } }],
+  // A store whose feature is not built yet: any record with its key
+  waterEntries: [{ id: id(5), name: 'synthetic water', anything: { nested: true } }],
+  foods: [
+    {
+      ...meta(10),
+      names: { he: 'synthetic drink' },
+      kind: 'custom',
+      origin: { source: 'label' },
+      currentProfileId: id(11),
+      searchTokens: ['synthetic', 'drink'],
+    },
+  ],
+  nutritionProfiles: [
+    {
+      ...meta(11),
+      foodId: id(10),
+      version: 1,
+      basis: { quantity: 100, unit: 'ml' },
+      state: 'asSold',
+      ediblePortion: true,
+      nutrients: { energyKcal: 55, protein: 9, carbohydrate: null },
+      servings: [{ label: 'bottle', amount: 250 }],
+      capturedAt: at,
+    },
+  ],
   diaryEntries: [
     {
       ...meta(7),
@@ -96,13 +120,17 @@ describe('parseBackup (DAT-2, T7)', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.value.doc.stores.profile).toEqual(dump.profile);
+    expect(r.value.doc.stores.waterEntries).toEqual(dump.waterEntries);
     expect(r.value.doc.stores.foods).toEqual(dump.foods);
+    expect(r.value.doc.stores.nutritionProfiles).toEqual(dump.nutritionProfiles);
     expect(r.value.summary).toMatchObject({ exportedAt: at, appVersion: '0.1.0' });
     expect(r.value.summary.counts).toMatchObject({
       profile: 1,
       goalChanges: 1,
       measurements: 1,
       foods: 1,
+      nutritionProfiles: 1,
+      waterEntries: 1,
       diaryEntries: 2,
       mealStatuses: 1,
       dayRecords: 0,
@@ -128,14 +156,17 @@ describe('parseBackup (DAT-2, T7)', () => {
     ['a number as text', (d: any) => (d.stores.settings[0].waterGlassMl = '250')],
     ['an unknown store', (d: any) => (d.stores.extra = [])],
     ['blobs, which the format does not carry yet', (d: any) => (d.stores.blobs = [])],
-    ['a record of a later feature without its key', (d: any) => d.stores.foods.push({ name: 'no id' })],
-    ['a store that is not a list', (d: any) => (d.stores.foods = {})],
+    ['a record of a later feature without its key', (d: any) => d.stores.waterEntries.push({ name: 'no id' })],
+    ['a store that is not a list', (d: any) => (d.stores.waterEntries = {})],
     ['an extra top-level field', (d: any) => (d.extra = 1)],
     ['a missing exportedAt', (d: any) => delete d.exportedAt],
     ['an extra field in a diary entry', (d: any) => (d.stores.diaryEntries[0].admin = true)],
     ['a nutrient written as text', (d: any) => (d.stores.diaryEntries[0].nutrients.energyKcal = '100')],
     ['an unknown entry kind', (d: any) => (d.stores.diaryEntries[0].kind = 'other')],
     ['a skip that is not "skipped"', (d: any) => (d.stores.mealStatuses[0].status = 'done')],
+    ['a negative nutrient on a label', (d: any) => (d.stores.nutritionProfiles[0].nutrients.protein = -1)],
+    ['a unit of no size', (d: any) => (d.stores.nutritionProfiles[0].servings[0].amount = 0)],
+    ['an extra field in a food', (d: any) => (d.stores.foods[0].price = 3)],
   ])('refuses as invalid: %s', (_what, change) => {
     expect(parseBackup(edit(change))).toEqual({ ok: false, error: 'invalid' });
   });

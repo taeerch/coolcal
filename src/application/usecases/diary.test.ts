@@ -8,6 +8,7 @@ import { formatUuidV7, type Id } from '../../domain/shared/id';
 import { ChangeBus } from '../changes';
 import type { Clock } from '../ports';
 import { diaryUseCases } from './diary';
+import { foodUseCases } from './foods';
 import { planUseCases } from './plan';
 import { profileUseCases } from './profile';
 
@@ -103,7 +104,7 @@ const template: DayTemplate = {
   ],
 };
 
-async function setup(withPlan = true) {
+async function setup(withPlan = true, linkChicken = false) {
   // 2027-01-05 10:00 local (UTC+2): diary day 2027-01-05.
   const clock: Clock = { now: () => new Date('2027-01-05T08:00:00Z'), utcOffsetMinutes: () => 120 };
   let n = 0;
@@ -118,18 +119,41 @@ async function setup(withPlan = true) {
     goal: 'cut',
   });
   const plans = planUseCases({ uow, clock, ids, bus });
+  const foods = foodUseCases({ uow, clock, ids, bus });
   let versionId: Id | undefined;
+  let chickenId: Id | undefined;
+  if (linkChicken) {
+    const saved = await foods.saveLabel(chickenLabel);
+    chickenId = saved.ok ? saved.value.food.id : undefined;
+  }
+  const withFood = (t: DayTemplate): DayTemplate =>
+    JSON.parse(
+      JSON.stringify(t).replace(
+        '"foodText":"synthetic chicken"',
+        `"foodText":"synthetic chicken","foodId":"${chickenId}"`,
+      ),
+    );
   if (withPlan) {
     versionId = await plans.createDraft({
       name: 'Synthetic',
       source: { kind: 'manual' },
       instructions: [],
-      dayTemplates: [template],
+      dayTemplates: [chickenId ? withFood(template) : template],
     });
     await plans.activate(versionId, '2027-01-01' as DiaryDay);
   }
-  return { diary: diaryUseCases({ uow, clock, ids, bus }), plans, bus, versionId };
+  return { diary: diaryUseCases({ uow, clock, ids, bus }), plans, bus, versionId, foods, chickenId };
 }
+
+const chickenLabel = {
+  name: 'synthetic chicken',
+  basisUnit: 'g',
+  energyKcal: 165,
+  protein: 31,
+  carbohydrate: 0,
+  fat: null,
+  servings: [],
+} as const;
 
 const day = '2027-01-05' as DiaryDay;
 const opt = (mealKey: string, componentKey: string, optionKey: string) => ({ mealKey, componentKey, optionKey });
@@ -167,6 +191,21 @@ describe('diary use cases', () => {
     await diary.toggleOption(day, opt('breakfast', 'bread', 'slices'));
     expect((await diary.day(day)).entries).toEqual([]);
     expect(announced).toHaveBeenCalledTimes(2);
+  });
+
+  it('NUT-4, NFR-6: a linked food gives the entry its nutrients as a snapshot; − / + recomputes them', async () => {
+    const { diary, foods, chickenId } = await setup(true, true);
+    const chicken = opt('lunch', 'grain', 'chicken');
+    await diary.toggleOption(day, chicken);
+    const [entry] = (await diary.day(day)).entries;
+    expect(entry).toMatchObject({ foodId: chickenId, nutrients: { energyKcal: 297, carbohydrate: 0, fat: null } });
+    expect(entry!.nutrients.protein).toBeCloseTo(55.8);
+    expect(entry!.profileId).toBeDefined();
+    await diary.stepOption(day, chicken, 1);
+    expect((await diary.day(day)).entries[0]!.nutrients.energyKcal).toBeCloseTo(313.5);
+    // A new label version later does not change what was logged (NUT-10).
+    await foods.saveLabel({ ...chickenLabel, energyKcal: 200 }, chickenId);
+    expect((await diary.day(day)).entries[0]!.nutrients.energyKcal).toBeCloseTo(313.5);
   });
 
   it('CHK-2, DL-81: in a "choose one" item, another option is logged as an extra, not a swap', async () => {

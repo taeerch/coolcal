@@ -4,6 +4,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 
 ## [Unreleased]
 ### Changed
+- **PDF import** (owner, DL-84): an item with its own calorie cap counts as one unit instead of taking the amount before it; containers (bottle, can, bag, pack, portion, scoop) are units; "(preferably) at least N g protein" is read as a limit; numbers in brackets are dropped from footnote lists and open brackets are closed.
+- **Amounts are typed as the plan writes them** (owner, DL-84): "1 בקבוק", "150 גרם", "2-3 כפות"; the step-by-step fields are under "more options".
 - **Today, "choose one" items** (owner, DL-81): once an option is ticked, the item's other options are greyed; ticking one anyway logs it as an extra, marked in red, instead of replacing the first (CHK-2).
 - **A refused activation is one line** (owner, DL-80): what blocks it is outlined in red in the menu with a few words, and "go to the next one" jumps there; the long list is gone.
 - **PDF import** (owner): a group with a list footnote ("cooked legumes = …") becomes one option per listed food, also when OCR lost the asterisks (marked for checking, DL-77); a "+ vegetables" with no amount becomes an item of its own in the meal (DL-79).
@@ -19,6 +21,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 - PDF import: an alternative without an amount takes the nearest amount before it in the line, not the first one; it is still marked for checking. Found in the owner's first import of her real plan (IMP-4, DL-72).
 
 ### Added
+- Phase 6, part 7, first slice (owner, DL-82, DL-83): products typed in from a label (per 100 g or 100 ml, and the size of one unit), linked to plan items; one portion's calories and protein in the item editor, checked against "up to N kcal" and "(preferably) at least N g protein"; logged items keep their calories and macros as a snapshot; Today shows the day's calories and protein. Foods and profile versions are validated strictly in a backup (T7). DL-85 (OCR of small-print footnotes) opened.
 - Plan editor: an edit is made on the same item on the other day types too, e.g. Friday, unless unticked (owner, DL-78); "split by the note …" and "separate item" actions (DL-77, DL-79).
 - Phase 6, part 6 (Today checklist, first slice, DL-75): the day's meals from the plan in force; one tap logs an option at the plan's amount as a snapshot (NFR-6), a second tap removes it; "choose one" items; − / + in the plan's unit, ranges start at their lower number (CHK-2, CHK-15); skipped and eaten-out meals (CHK-6, CHK-14); meal states (CHK-7); earlier days; entries the plan no longer shows are listed apart. Diary records are validated strictly in a backup (T7). Hebrew unit words agree with the number on screen; an amount outside what the plan allows is red, with the plan's amount next to it (owner, CHK-8, DL-76). Calories wait for the food catalogue (part 7).
 - Delete a draft from the drafts list (each shows when it was made) and delete the plan in force, both with confirmation; the plan that was in force before it applies again (owner, DL-73).

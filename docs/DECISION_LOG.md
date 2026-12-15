@@ -91,6 +91,10 @@
 | [DL-79](#dl-79) | "Cottage + vegetables": one portion, or a portion plus an item | Import / product | Decided (owner) |
 | [DL-80](#dl-80) | How a refused activation says what is wrong | UX | Decided (owner) |
 | [DL-81](#dl-81) | "Choose one" after the portion is logged: swap, block, or extra | UX / product | Decided (owner) |
+| [DL-82](#dl-82) | Products from a label: the first slice of the food catalogue | Product / data model | Decided (owner) |
+| [DL-83](#dl-83) | Per-portion limits: checked, and "preferably" is not a rule | Product / UX | Decided (owner) |
+| [DL-84](#dl-84) | Amounts the import got wrong, and typing an amount by hand | Import / UX | Decided (owner) |
+| [DL-85](#dl-85) | OCR misreads in a small-print footnote | Import / OCR | Open |
 
 ---
 
@@ -840,3 +844,44 @@
 - **Trade-off:** fixing a wrong tap is two taps instead of one.
 - **In one sentence:** "Once a 'choose one' item is ticked, its other options turn grey; ticking one anyway logs it as an extra, marked in red."
 - **Status:** decided and built (2026-12-15); verified in headless Edge at iPhone size. **Links:** CHK-2, CHK-8, DL-75, DL-76.
+
+<a id="dl-82"></a>
+## DL-82 Products from a label: the first slice of the food catalogue
+- **Problem:** the owner wants items sold in bottles or cups (a drink, a dessert, a yogurt) to carry real values: macros per 100 g or 100 ml from the label, and how much one unit is (a 250 ml or 375 ml bottle, a cup). The values should be calculated by themselves, and the default product should be changeable. The catalogue was planned for part 7 with a bundled reference dataset (ADR 0005), which is a larger job.
+- **Options:** (a) wait for the whole catalogue; (b) build label entry first (NUT-7), on the planned `Food` and `NutritionProfile` model, and link products to plan items; (c) store values on the plan item itself.
+- **Decision:** (b). In the item editor, "enter values from the label" saves a product: name, values per 100 g or per 100 ml (calories required, protein, carbohydrate and fat optional; an empty value is unknown, not 0), and one unit with its size. The part of the plan item is linked to it; another saved product can be chosen instead, or the link removed. Editing the values is a new profile version (NUT-10). Logging a linked item on Today stores its calories and macros in the entry as a snapshot, and Today shows the day's calories and protein ("at least" while some items have no values).
+- **Data model change:** `householdUnits: [{ id, label, grams }]` became `servings: [{ label, amount }]`, with `amount` in the profile's basis unit, because a drink's unit is in millilitres, not grams. A unit word in the plan ("בקבוקים") matches a serving by its singular or plural form, and "1 unit" means the product's only serving. Nothing else is guessed (NUT-4).
+- **Why:** the planned model already fits; values on the plan item (c) would be lost on the next plan and could not be shared between items.
+- **Trade-off:** a mixed drink (powder + soy milk + water) is entered as an item with several parts, each with its product, or as one product with values the owner works out. No search yet: products are listed by name.
+- **In one sentence:** "A product's label values and unit size are typed in once, linked to the plan item, and the app works out what each portion and each day comes to."
+- **Status:** decided and built (2026-12-15). **Links:** NUT-1, NUT-4, NUT-6, NUT-7, NUT-10, NFR-6, CHK-13, ADR 0005, DL-28.
+
+<a id="dl-83"></a>
+## DL-83 Per-portion limits: checked, and "preferably" is not a rule
+- **Problem:** the plan allows an item "up to N kcal per portion", and the owner adds "preferably at least N g protein". With product values these limits can be checked, but a wish is not the same as a rule.
+- **Options:** (a) keep limits as text; (b) check them against the linked product, with "preferably" as a softer kind; (c) block a product that breaks a limit.
+- **Decision:** (b). A new limit kind, "at least N g protein", has a "preferably" flag. The import reads "(preferably) at least N g protein". The item editor shows what one portion comes to and, for each limit, "kept", "over", "below" or "not known yet" (when a part has no values), and lets the owner set both limits.
+- **Why:** she decides; the app shows the facts. Blocking (c) would stop her from logging what she ate.
+- **Trade-off:** the check is per portion as planned; on Today a changed amount is shown in red (DL-76) but not checked against the limit yet.
+- **In one sentence:** "The item editor checks one portion against 'up to N kcal' and '(preferably) at least N g protein' and says kept, over or below."
+- **Status:** decided and built (2026-12-15). **Links:** PLN-13, DL-82.
+
+<a id="dl-84"></a>
+## DL-84 Amounts the import got wrong, and typing an amount by hand
+- **Problem:** after the second import the owner found three things. Two items defined by a calorie cap showed "1 cup", taken from the item before them on the line, and the amount was hard to fix: the amount editor needed a kind, a number, a unit and a word, in that order. The items of a footnote list carried numbers in brackets she does not need, and one had a bracket left open.
+- **Options:** for the amount, (a) fix the inheritance only, (b) also add one text field that reads the amount the way the plan writes it. For the list, (a) keep the brackets for her to delete, (b) drop number-only brackets and balance the rest.
+- **Decision:** (b) for both. An item with its own calorie cap and no amount gets "1 unit" (marked for checking) and does not pass its unit on. Containers are units: bottle, can, bag, pack, portion, scoop. The amount editor starts with "Amount": "1 בקבוק", "150 גרם", "2-3 כפות", "חופשי"; the step-by-step fields are under "more options". In list footnotes, a bracket holding only a number is dropped, a bracket left open is closed, and a stray closing bracket goes.
+- **Why:** writing the amount as the plan does is what she already knows; the same reader as the import keeps both consistent.
+- **Trade-off:** a number in brackets that meant something (e.g. a fat percentage written without "%") is dropped from the list; the original line is still in the plan's instructions.
+- **In one sentence:** "A calorie-capped item counts as one unit, an amount can be typed as '1 בקבוק', and numbers in brackets are dropped from footnote lists."
+- **Status:** decided and built (2026-12-15); checked on the owner's PDF locally (structure only). **Links:** IMP-4, IMP-11, PLN-12, DL-72, DL-77.
+
+<a id="dl-85"></a>
+## DL-85 OCR misreads in a small-print footnote
+- **Problem:** the owner reports many reading errors in the foods of a list footnote. The footnote is printed smaller than the menu lines and seems to continue on another line (its last item is cut off).
+- **Options:** (a) fix by hand in the editor, once (twins on Friday follow, DL-78); (b) a third OCR pass that reads low-confidence lines again, enlarged; (c) let the owner type the list.
+- **Decision:** (a) for now. (b) needs a measurement on real pages first (word confidence before and after enlarging), as in Phase 2, before it goes into the app.
+- **Why:** a change to OCR without a measurement may make other lines worse.
+- **Trade-off:** seven words to fix by hand after an import.
+- **In one sentence:** "Small-print footnotes are read less well; for now they are fixed by hand, and a magnified second reading will be measured before it is added."
+- **Status:** open (2026-12-15). **Links:** ADR 0004, IMP-4, DL-20, DL-77.
