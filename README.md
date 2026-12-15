@@ -1,6 +1,6 @@
 # COOLCAL — Personal Nutrition & Fitness Tracker
 
-> **Status: Phase 6 (MVP build) in progress.** Done: domain core, on-device storage, onboarding, settings, and encrypted backup/restore with delete-all. Next: the food catalogue, plan editor and the daily checklist.
+> **Status: Phase 6 (MVP build) in progress.** Done: domain core, on-device storage, onboarding, settings, encrypted backup/restore with delete-all, and PDF import (the dietitian's plan, read on the device, reviewed and edited before it is activated). Next: the daily checklist, then the food catalogue.
 
 A planned mobile-first, privacy-preserving app that turns a dietitian's nutrition plan into a fast daily checklist and keeps a reliable history of intake, body measurements, hydration, coffee and workout adherence.
 

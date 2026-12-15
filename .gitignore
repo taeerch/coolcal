@@ -15,6 +15,7 @@ exports/
 
 # Dependencies & build output
 node_modules/
+/public/ocr/
 dist/
 dev-dist/
 coverage/

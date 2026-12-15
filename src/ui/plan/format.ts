@@ -1,0 +1,45 @@
+/** How plan quantities and constraints read on screen (PLN-12): as written, never converted. */
+import type { Constraint, OptionPart } from '../../domain/plan/plan';
+import type { Amount, Quantity } from '../../domain/units/quantity';
+import type { MessageKey } from '../i18n/messages';
+
+type T = (key: MessageKey, vars?: Readonly<Record<string, string | number>>) => string;
+type Num = (n: number, maxFractionDigits?: number) => string;
+
+export function formatAmount(a: Amount, t: T, num: Num): string {
+  switch (a.kind) {
+    case 'exact':
+      return num(a.value, 2);
+    case 'range':
+      return `${num(a.min, 2)}–${num(a.max, 2)}`;
+    case 'atLeast':
+      return t('qty.show.atLeast', { n: num(a.min, 2) });
+    case 'upTo':
+      return t('qty.show.upTo', { n: num(a.max, 2) });
+  }
+}
+
+export function formatQuantity(q: Quantity, t: T, num: Num): string {
+  if (q.kind === 'unlimited') return t('qty.show.unlimited');
+  if (q.kind === 'unquantified') return q.text?.trim() || t('qty.show.none');
+  const unit = q.unit.kind === 'g' ? t('qty.show.g') : q.unit.kind === 'ml' ? t('qty.show.ml') : q.unit.label;
+  return `${formatAmount(q.amount, t, num)} ${unit}`;
+}
+
+/** One part as a line of the plan: "2 slices bread", "portion chicken", "vegetables (free)". */
+export function formatPart(part: OptionPart, t: T, num: Num): string {
+  const q = part.quantity;
+  if (q.kind === 'unlimited') return `${part.foodText} (${t('qty.show.unlimited')})`;
+  if (q.kind === 'unquantified') return q.text?.trim() ? `${q.text.trim()} ${part.foodText}` : part.foodText;
+  // "3 eggs": when the counted word is the food itself, say it once.
+  if (q.unit.kind === 'piece' && part.foodText.startsWith(q.unit.label))
+    return `${formatAmount(q.amount, t, num)} ${part.foodText}`;
+  return `${formatQuantity(q, t, num)} ${part.foodText}`;
+}
+
+export function formatConstraint(c: Constraint, t: T): string {
+  if (c.kind === 'maxKcalPerItem') return t('constraint.maxKcal', { kcal: c.kcal });
+  if (c.kind === 'frequency')
+    return t(c.per === 'week' ? 'constraint.perWeek' : 'constraint.perDay', { times: c.times });
+  return c.text;
+}

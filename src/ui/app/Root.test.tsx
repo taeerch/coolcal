@@ -10,6 +10,8 @@ import { backupUseCases } from '../../application/usecases/backup';
 import { MIN_ITERATIONS } from '../../domain/backup/envelope';
 import { ChangeBus } from '../../application/changes';
 import { profileUseCases } from '../../application/usecases/profile';
+import { planUseCases } from '../../application/usecases/plan';
+import { importUseCases } from '../../application/usecases/import';
 import { formatUuidV7 } from '../../domain/shared/id';
 import { Root } from './Root';
 
@@ -46,10 +48,13 @@ function renderApp(path = '/') {
     bus,
     appVersion: '0.1.0',
   });
+  const ids = { next: () => formatUuidV7(1_800_000_000_000 + n++, new Uint8Array(10)) };
+  const plans = planUseCases({ uow, clock, ids, bus });
+  const imports = importUseCases({ ocr: { version: 'none', readPages: async () => [] }, plans, ids });
   const profile = profileUseCases({
     uow,
     clock,
-    ids: { next: () => formatUuidV7(1_800_000_000_000 + n++, new Uint8Array(10)) },
+    ids,
     storage: {
       status: async () => ({ persisted, usageBytes: 2_100_000, quotaBytes: 41_000_000_000 }),
       request: async () => (persisted = true),
@@ -59,7 +64,7 @@ function renderApp(path = '/') {
   const { hook } = memoryLocation({ path });
   render(
     <Router hook={hook}>
-      <Root services={{ bus, profile, backup }} />
+      <Root services={{ bus, profile, backup, plans, imports }} />
     </Router>,
   );
   const laterDays = (days: number) => (now = new Date(now.getTime() + days * 86_400_000));

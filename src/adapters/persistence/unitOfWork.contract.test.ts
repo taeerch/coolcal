@@ -149,6 +149,32 @@ describe.each(adapters)('UnitOfWork contract: %s', (_name, make) => {
     expect(got).toEqual({ plan, versions: [1, 2], other: [], days: ['2027-01-01', '2027-02-01'] });
   });
 
+  it('files: page images by version in page order, deleted with their version (IMP-5)', async () => {
+    const uow = make();
+    const file = (n: number, version: number, page: number) => ({
+      ...meta(n),
+      kind: 'pageImage' as const,
+      mime: 'image/jpeg',
+      bytes: new Uint8Array([page, 1, 2]),
+      planVersionId: id(version),
+      page,
+    });
+    await uow.write(async (r) => {
+      await r.files.add(file(52, 31, 2));
+      await r.files.add(file(51, 31, 1));
+      await r.files.add(file(53, 32, 1));
+    });
+    const pages = (v: number) =>
+      uow.read(async (r) => (await r.files.listByVersion(id(v))).map((f) => [f.page, Array.from(f.bytes)]));
+    expect(await pages(31)).toEqual([
+      [1, [1, 1, 2]],
+      [2, [2, 1, 2]],
+    ]);
+    await uow.write((r) => r.files.deleteByVersion(id(31)));
+    expect(await pages(31)).toEqual([]);
+    expect(await pages(32)).toHaveLength(1);
+  });
+
   it('a read transaction refuses to write', async () => {
     const uow = make();
     await expect(uow.read((r) => r.profile.put(profile))).rejects.toThrow();

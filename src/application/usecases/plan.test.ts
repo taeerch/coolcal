@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { memoryStorage } from '../../adapters/persistence/memory/unitOfWork';
 import type { DayTemplate } from '../../domain/plan/plan';
 import type { DiaryDay } from '../../domain/shared/diaryDay';
-import { formatUuidV7 } from '../../domain/shared/id';
+import { formatUuidV7, type Id } from '../../domain/shared/id';
 import { ChangeBus } from '../changes';
 import type { Clock } from '../ports';
 import { planUseCases, type DraftInput } from './plan';
@@ -123,5 +123,18 @@ describe('plan use cases', () => {
     expect(await plans.getVersion(versionId)).toBeUndefined();
     expect(await plans.drafts()).toEqual([]);
     expect(announced).toHaveBeenCalledTimes(2);
+  });
+
+  it('PLN-15: editing an active plan makes one draft copy; the active version stays as it was', async () => {
+    const { plans } = await setup();
+    const first = await plans.createDraft(draft());
+    await plans.activate(first);
+    const copy = await plans.editCopy(first);
+    if (!copy) throw new Error('no copy');
+    expect(await plans.editCopy(first)).toBe(copy);
+    const got = await plans.getVersion(copy);
+    expect(got?.version).toMatchObject({ status: 'draft', number: 2, basedOnVersionId: first });
+    expect((await plans.forDay())?.version.id).toBe(first);
+    expect(await plans.editCopy('missing' as Id)).toBeUndefined();
   });
 });

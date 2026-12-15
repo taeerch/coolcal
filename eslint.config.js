@@ -6,7 +6,7 @@ import boundaries from 'eslint-plugin-boundaries';
 import reactHooks from 'eslint-plugin-react-hooks';
 
 export default tseslint.config(
-  { ignores: ['dist', 'dev-dist', 'coverage', 'spikes', 'node_modules', 'private'] },
+  { ignores: ['dist', 'dev-dist', 'coverage', 'spikes', 'node_modules', 'private', 'public/ocr'] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   {

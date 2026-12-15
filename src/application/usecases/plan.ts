@@ -4,6 +4,7 @@
  */
 import {
   activeVersionIdOn,
+  duplicateVersion,
   finalizeProblems,
   templateFor,
   type DayTemplate,
@@ -29,6 +30,8 @@ export interface PlanDeps {
 
 export interface DraftInput {
   readonly name: string;
+  /** Page images to show next to the draft during review (IMP-5) */
+  readonly pageImages?: readonly Uint8Array<ArrayBuffer>[];
   readonly source: PlanSource;
   readonly instructions: readonly string[];
   readonly dayTemplates: readonly DayTemplate[];
@@ -83,6 +86,19 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
         };
         await r.plans.putPlan(plan);
         await r.plans.putVersion(version);
+        for (const [i, bytes] of (input.pageImages ?? []).entries()) {
+          await r.files.add({
+            id: ids.next(),
+            userId: user,
+            createdAt: at,
+            updatedAt: at,
+            kind: 'pageImage',
+            mime: 'image/jpeg',
+            bytes,
+            planVersionId: version.id,
+            page: i + 1,
+          });
+        }
         return version.id;
       });
       bus.publish(['plan']);
@@ -164,6 +180,27 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
       return result;
     },
 
+    /**
+     * A new draft that copies a version, to change a plan that is already in force (PLN-15).
+     * If a draft of the same plan exists, that one is returned instead of making a second.
+     */
+    async editCopy(versionId: Id): Promise<Id | undefined> {
+      const id = await uow.write(async (r) => {
+        const version = await r.plans.getVersion(versionId);
+        if (!version || version.deletedAt) return undefined;
+        const versions = await r.plans.listVersions(version.planId);
+        const open = versions.find((v) => v.status === 'draft' && !v.deletedAt);
+        if (open) return open.id;
+        const at = now();
+        const number = Math.max(...versions.map((v) => v.number)) + 1;
+        const copy = duplicateVersion(version, { id: ids.next(), createdAt: at, updatedAt: at }, number);
+        await r.plans.putVersion(copy);
+        return copy.id;
+      });
+      if (id) bus.publish(['plan']);
+      return id;
+    },
+
     /** Throws away a draft that was never activated. */
     async discardDraft(versionId: Id): Promise<void> {
       await uow.write(async (r) => {
@@ -171,6 +208,7 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
         if (!version || version.status !== 'draft') return;
         const at = now();
         await r.plans.putVersion({ ...version, deletedAt: at, updatedAt: at });
+        await r.files.deleteByVersion(versionId);
         const others = (await r.plans.listVersions(version.planId)).filter((v) => v.id !== versionId && !v.deletedAt);
         const plan = await r.plans.getPlan(version.planId);
         if (plan && others.length === 0) await r.plans.putPlan({ ...plan, deletedAt: at, updatedAt: at });
@@ -190,6 +228,13 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
         const template = templateFor(version, d);
         return { day: d, plan, version, ...(template && { template }) };
       });
+    },
+
+    /** The page images kept with a version, in page order (IMP-5). */
+    async pageImages(versionId: Id): Promise<Uint8Array<ArrayBuffer>[]> {
+      return uow.read(async (r) =>
+        (await r.files.listByVersion(versionId)).filter((f) => f.kind === 'pageImage').map((f) => f.bytes),
+      );
     },
 
     /** Drafts waiting for review, newest first (an import that was not finished). */

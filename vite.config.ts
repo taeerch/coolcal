@@ -30,6 +30,16 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        // The OCR engine and models (~7 MB) are not part of the install: they are fetched on the first
+        // import and kept for offline use (ADR 0004).
+        globIgnores: ['ocr/**'],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/ocr/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'coolcal-ocr' },
+          },
+        ],
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
       },
@@ -44,7 +54,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/domain/**'],
-      exclude: ['src/**/*.test.*', 'src/domain/**/index.ts'],
+      exclude: ['src/**/*.test.*', 'src/**/*.fixture.*', 'src/domain/**/index.ts'],
       thresholds: { lines: 90 }, // NFR-12
     },
   },

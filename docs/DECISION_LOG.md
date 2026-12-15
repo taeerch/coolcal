@@ -511,7 +511,7 @@
 - **Status:** decided. **Links:** Q-26, CHK-2, CHK-3, DL-54.
 
 <a id="dl-53"></a>
-## DL-53 All test files failed at once (Vitest module cache)
+## DL-53 All test files failed at once (Vitest module cache, then the drive-letter case)
 - **Problem:** every test file failed before running a single test, with `TypeError: Cannot read properties of undefined (reading 'config')` at the first `describe`. Minutes earlier the same files passed. It happened twice.
 - **First fix (not enough):** deleting the cache folders (`node_modules/.vitest-cache`, `node_modules/.vite/vitest`) made the tests pass, but the error came back after the next change.
 - **Root cause, reproduced:** Vitest 5 saves pre-processed modules to disk by default (`fsModuleCache`). A plain test run fills that cache; a later run **with coverage** reuses those modules (which lack the coverage instrumentation) and fails to start. From then on every run fails until the cache is deleted. Our `npm run check` runs coverage, so editing and re-checking triggered it. Reproduced with: clean → plain run (passes) → coverage run (fails) → plain run (fails).
@@ -528,8 +528,10 @@
   - Not seen in CI, which starts clean and runs no background servers.
   - Later the same day it happened again with **no** background server or other Node process running, so the preview server is not the trigger. Deleting Vitest's only remaining cache file (`results.json`) did not help. Removing a recent `vite.config.ts` change did not matter either: the tests passed both with and without it a minute later. The pattern that held every time: a failing state appears by itself, lasts a few minutes, and clears by itself.
   - **Where it breaks (verified in Vitest's code):** `describe` reads `runner.config` from a module-level variable that the runner fills in before each file. In the failing state it is empty, so the test file was given a **second instance** of the Vitest module. Most failures came right after new test files were written. The working directory is the same in passing and failing runs (`C:\dev\coolcal`), so a drive-letter case mismatch is ruled out. Why a second instance is loaded is still unknown.
-- **What to do for now:** if every file fails at the first `describe` with this error, wait a minute and run again; record the time and what was running. It does not indicate a problem in the app's code. Revisit with the next Vitest release, or report upstream with a reproduction.
-- **Status:** first cause solved (2026-12-15); second trigger **open**, watching.
+- **Second trigger found and reproduced (2026-12-15, part 5):** it is the **drive-letter case** after all. The editor opens the project as `c:\dev\coolcal` (lower-case `c:`), and some shells start there. When Vitest starts from that folder, it loads a second copy of itself and every file fails. Starting from `C:\dev\coolcal` works. The earlier check "same working directory in passing and failing runs" was wrong: it printed the directory from a shell that had already moved to `C:`, not from the shell that ran the failing tests. That is also why the failing state seemed to "clear by itself": it lasted until a command happened to change directory. Reproduced on demand: the same command, started with each spelling of the folder, fails with `c:` and passes with `C:`, every time.
+- **Fix:** `npm test`, `npm run test:watch` and `npm run coverage` (and so `npm run check`) now run Vitest through `tools/vitest.mjs`, which starts it from the upper-case spelling of the folder. Verified: started from `c:\dev\coolcal`, the wrapper passes; plain `npx vitest` from there still fails. Running `npx vitest` directly is not affected only when the shell is already in `C:\…`.
+- **In one sentence (second trigger):** "The test tool broke whenever the project folder was spelled with a small 'c:', and the 'it clears after a few minutes' pattern was only which shell happened to run the command."
+- **Status:** first cause solved (2026-12-15); second cause **solved** (2026-12-15, part 5). Upstream report possible: Vitest on Windows with a lower-case drive letter in the working directory.
 
 <a id="dl-54"></a>
 ## DL-54 Small deviations: a sheet, or − / + on the row
@@ -655,3 +657,62 @@
 - **Trade-off:** entries logged before the catalogue exists have no calories or macros; daily totals show "incomplete" until then. When a food is matched later, the app can offer to fill in the missing values for earlier entries. This only fills unknown values and never changes known ones, so history stays trustworthy (DL-10). The parser is tuned to one dietitian's layout (R3); anything it misreads is fixed on the review screen.
 - **In one sentence:** "The feature the owner needs most, PDF to a ready plan, was scheduled last, so it moved up, and calories join a little later."
 - **Status:** decided (2026-12-15, owner priority). Supersedes the "PDF import stays late" line in the ROADMAP and the "plan editor is built first" consequence of ADR 0004 (the editor is now the review screen, built together with import). **Links:** IMP-1…IMP-12, PLN-1, ADR 0004, DL-2.
+
+<a id="dl-66"></a>
+## DL-66 Where the OCR engine and language data come from
+- **Problem:** on-device OCR (ADR 0004) needs the tesseract.js worker, its WebAssembly core (~3.8 MB) and the Hebrew and English language data (~3 MB together). The app's security policy only allows files from its own address (T10), and the app must work offline once installed.
+- **Options:**
+  - (a) load them from a public CDN (the library's default);
+  - (b) commit the files to the repository;
+  - (c) take them from npm packages at build time and serve them from the app's own `/ocr` folder.
+- **Decision:** (c). `tesseract.js` (approved earlier) brings the worker and core. The language data comes from two dev-only packages, `@tesseract.js-data/heb` and `@tesseract.js-data/eng` (the same `4.0.0_best_int` models measured in Phase 2). A build step (`tools/ocr-assets.mjs`) copies them to `public/ocr` and **checks their SHA-256 hashes**: a different model fails the build. The files are not in the first download: they load on the first import and the service worker keeps them for offline use.
+- **Why:** (a) breaks the security policy and sends a request to a third party; (b) puts 10 MB of binaries in git. (c) keeps one source of truth, and the hash check makes a silent model change impossible.
+- **Trade-off:** the first import needs a connection and downloads about 7 MB (the screen says so). Two more dev dependencies.
+- **In one sentence:** "The text-recognition files are served by the app itself, checked against the models we measured, and downloaded only when the first PDF is imported."
+- **Status:** decided (2026-12-15). **Links:** ADR 0004, IMP-1, T10, NFR-3.
+
+<a id="dl-67"></a>
+## DL-67 Page images are kept with the draft, on the device only
+- **Problem:** the review screen should show the original pages next to what was read (IMP-5), also after the app is closed and reopened mid-review.
+- **Options:** (a) keep them in memory only during the import; (b) store each page image in the `blobs` store, linked to the plan version.
+- **Decision:** (b). Deleting the draft deletes its images. As DL-60 says, they are not in the backup yet; "delete all data" removes them.
+- **Why:** a review can take a while, and the images are the only way to check a doubtful line against the source.
+- **Trade-off:** about 0.5–1 MB per page on the device. A restored backup has the plan but not its page images.
+- **In one sentence:** "The original pages stay next to the draft until it is deleted, so every doubtful line can be checked against the file."
+- **Status:** decided (2026-12-15). **Links:** IMP-5, IMP-10, DL-60.
+
+<a id="dl-68"></a>
+## DL-68 Lines the import left out are shown, but not stored
+- **Problem:** the parser leaves out lines it judges not to be part of the plan (contact details, repeated page headers, English logo text). The user should see them, in case one was a real plan line (IMP-5).
+- **Options:** (a) store them with the version (a schema change, and they would enter backups); (b) show them on the review screen right after the import only.
+- **Decision:** (b). After a reload the list is gone, but the page images (DL-67) still show everything in the file.
+- **Why:** they matter once, at the first review; storing contact details from the PDF has no later use and adds personal data to backups.
+- **Trade-off:** a review continued later does not show the list.
+- **In one sentence:** "What the import skipped is shown once for checking, and not kept."
+- **Status:** decided (2026-12-15). **Links:** IMP-5, privacy rules.
+
+<a id="dl-69"></a>
+## DL-69 Editing a plan that is already in force
+- **Problem:** a final version never changes (PLN-3), but the owner will want to fix a mistake found after activation.
+- **Decision:** "Edit plan" makes a draft copy (PLN-15) and opens it in the same review screen. If the plan already has an open draft, that draft opens instead of a second copy. The old version stays in force until the copy is activated.
+- **Why:** past days keep pointing to the version they were logged with, and two drafts of one plan would only confuse.
+- **In one sentence:** "To change an active plan you edit a copy; the old one stays until the copy is activated."
+- **Status:** decided (2026-12-15). **Links:** PLN-3, PLN-15.
+
+<a id="dl-70"></a>
+## DL-70 OCR text is untrusted input
+- **Problem:** the parser looked words up in plain JavaScript objects (weekday names, number words). A word such as `constructor` in the OCR text would have found a built-in property instead of nothing.
+- **Decision:** lookups use own keys only (`Object.hasOwn`), and a test feeds such words in. The parser never runs or stores code from the text; the review screen shows the text as text.
+- **In one sentence:** "Text read from a PDF is treated like any outside input, even when it comes from our own OCR."
+- **Status:** solved (2026-12-15). **Links:** T7, IMP-1.
+
+<a id="dl-71"></a>
+## DL-71 Transactions could close before the use case finished (Dexie)
+- **Problem:** in the browser check of the PDF import, the draft and its page images were saved, but the save then failed with `PrematureCommitError` and the screen stayed on "saving". All unit tests had passed.
+- **Cause (verified in Dexie's code):** Dexie keeps a transaction open across native `await`s only when the function given to `db.transaction` is itself an `async` function (it checks the function's type). Our unit of work passed a plain arrow, `() => work(repos)`. With small writes the transaction happened to still be open when the use case finished. The large page images made the timing visible. The tests use an in-memory database (and fake-indexeddb for the contract tests), whose timing differs from the browser's, so they could not show it.
+- **Options:** (a) make the scope functions `async`, as Dexie requires; (b) save the page images in a separate transaction; (c) avoid `await` inside transactions.
+- **Decision:** (a), one line in `dexieUnitOfWork`, with a comment. Verified in headless Edge: import → review screen in 2.6 s, then activation.
+- **Why:** it fixes the cause for every use case, not only import. Before the fix, onboarding, settings and backup worked only because their writes were small.
+- **Trade-off:** none known. The lesson stays: storage changes need one check in a real browser, not only in tests.
+- **In one sentence:** "The database closed the transaction too early because we did not tell it our code was asynchronous; it only showed up with big files, in a real browser."
+- **Status:** solved (2026-12-15). **Links:** NFR-5, ADR 0007, DL-56.

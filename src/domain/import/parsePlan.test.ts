@@ -1,0 +1,273 @@
+// Plan parser (IMP-3, IMP-4, IMP-11, IMP-12) and PDF image extraction (IMP-1, IMP-8).
+// The plan below is SYNTHETIC: it copies the layout of a dietitian's plan (docs/research/plan-pdf-analysis.md),
+// not its content.
+/* eslint-disable @typescript-eslint/no-non-null-assertion -- fixtures are defined in this file */
+import { describe, expect, it } from 'vitest';
+import { finalizeProblems, type PlanOption } from '../plan/plan';
+import { extractJpegs, pdfPageImages } from './pdfImages';
+import { mealHeading, normalizeLine, parsePlan, parseQuantity, weekdaysInHeading } from './parsePlan';
+
+let k = 0;
+const newKey = () => `k${k++}`;
+
+const page1 = [
+  'מרפאה סינתטית לתזונה', // page header, repeated on page 2
+  'Synthetic Nutrition Clinic', // logo text (Latin only)
+  'מומלץ לשתות 2 ליטר מים ביום',
+  'שינה של 7 שעות לפחות',
+  'ארוחת בוקר:.',
+  '2 פרוסות לחם מלא / 1 פיתה (עד 100 קלוריות)',
+  "150 גרם קוטג' 5% / גבינה לבנה / יוגורט",
+  'לפחות 5 פירות',
+  'ארוחת ביניים: אם יש רעב',
+  '1 פרי',
+  'ארוחת צהריים:',
+  '180 גרם עוף מבושל / הודו** / טופו',
+  '2-3 כפות אורז מבושל',
+  'ירקות כמה שרוצים',
+  "½ כוס קוטג' + ירקות",
+  'מיונז 1 כף פעם בשבוע',
+  'ארוחת ערב:',
+  '4 קרקרים',
+  'סלט',
+  '** נתחים רזים בלבד',
+  'טלפון 050-1234567 synthetic@example.com',
+];
+const page2 = ['מרפאה סינתטית לתזונה', 'יום שישי:', 'ארוחת בוקר:', '2 פרוסות לחם', 'ארוחה חגיגית:', 'מנת דג'];
+
+const plan = parsePlan([{ lines: page1 }, { lines: page2 }], newKey);
+const regular = plan.dayTemplates[0]!;
+const friday = plan.dayTemplates[1]!;
+const meal = (name: string) => regular.meals.find((m) => m.name === name)!;
+const options = (mealName: string, component: number) => meal(mealName).components[component]!.options;
+const summary = (o: PlanOption) => ({
+  food: o.parts.map((p) => p.foodText),
+  quantity: o.parts.map((p) => p.quantity),
+  confidence: o.importInfo?.confidence,
+});
+
+describe('parsePlan: structure', () => {
+  it('general instructions come before the first meal (PLN-7); contact lines are left out but listed (IMP-11)', () => {
+    expect(plan.instructions).toEqual(['מומלץ לשתות 2 ליטר מים ביום', 'שינה של 7 שעות לפחות']);
+    expect(plan.ignored.map((i) => i.reason)).toEqual(['pageHeader', 'notHebrew', 'contact', 'pageHeader']);
+  });
+
+  it('meal headings, "if needed" meals and lunch with "eaten out" (PLN-11, CHK-14)', () => {
+    expect(regular.meals.map((m) => [m.name, m.optional, m.allowEatenOut])).toEqual([
+      ['ארוחת בוקר', false, false],
+      ['ארוחת ביניים', true, false],
+      ['ארוחת צהריים', false, true],
+      ['ארוחת ערב', false, false],
+    ]);
+  });
+
+  it('a weekday section becomes its own day template; the rest of the week stays regular (PLN-10)', () => {
+    expect(regular.weekdays).toEqual([0, 1, 2, 3, 4, 6]);
+    expect(friday).toMatchObject({ name: 'יום שישי', weekdays: [5] });
+    expect(friday.meals.map((m) => m.name)).toEqual(['ארוחת בוקר', 'ארוחה חגיגית']);
+  });
+
+  it('one line = one component; "/" separates alternatives', () => {
+    expect(meal('ארוחת בוקר').components.map((c) => c.options.length)).toEqual([2, 3, 1]);
+  });
+});
+
+describe('parsePlan: quantities as written (PLN-12, IMP-4)', () => {
+  it('slices stay slices; a calorie cap is kept as a constraint (PLN-13)', () => {
+    const [bread, pita] = options('ארוחת בוקר', 0);
+    expect(summary(bread!)).toEqual({
+      food: ['לחם מלא'],
+      quantity: [{ kind: 'amount', amount: { kind: 'exact', value: 2 }, unit: { kind: 'piece', label: 'פרוסות' } }],
+      confidence: { foodText: 'parsed', quantity: 'parsed' },
+    });
+    expect(pita!.constraints).toEqual([{ kind: 'maxKcalPerItem', kcal: 100 }]);
+    expect(pita!.parts[0]!.foodText).toBe('פיתה');
+  });
+
+  it('an amount written once applies to the other alternatives, marked uncertain', () => {
+    const [cottage, white, yogurt] = options('ארוחת בוקר', 1);
+    expect(cottage!.parts[0]).toMatchObject({ foodText: "קוטג' 5%", attributes: { fatPercent: 5 } });
+    expect(cottage!.importInfo?.confidence.quantity).toBe('parsed');
+    for (const o of [white!, yogurt!]) {
+      expect(o.parts[0]!.quantity).toEqual(cottage!.parts[0]!.quantity);
+      expect(o.importInfo?.confidence.quantity).toBe('uncertain');
+    }
+  });
+
+  it('"at least", ranges, household units, "as much as you like", composites, frequency', () => {
+    expect(options('ארוחת בוקר', 2)[0]!.parts[0]!.quantity).toEqual({
+      kind: 'amount',
+      amount: { kind: 'atLeast', min: 5 },
+      unit: { kind: 'piece', label: 'פירות' },
+    });
+    expect(options('ארוחת צהריים', 1)[0]!.parts[0]).toEqual({
+      foodText: 'אורז מבושל',
+      quantity: {
+        kind: 'amount',
+        amount: { kind: 'range', min: 2, max: 3 },
+        unit: { kind: 'household', id: 'tbsp', label: 'כפות' },
+      },
+    });
+    expect(options('ארוחת צהריים', 2)[0]!.parts[0]).toEqual({ foodText: 'ירקות', quantity: { kind: 'unlimited' } });
+    const composite = options('ארוחת צהריים', 3)[0]!;
+    expect(composite.parts.map((p) => p.foodText)).toEqual(["קוטג'", 'ירקות']);
+    expect(composite.parts[0]!.quantity).toEqual({
+      kind: 'amount',
+      amount: { kind: 'exact', value: 0.5 },
+      unit: { kind: 'household', id: 'cup', label: 'כוס' },
+    });
+    expect(composite.importInfo?.confidence.quantity).toBe('missing'); // the vegetables have no amount
+    expect(options('ארוחת צהריים', 4)[0]!.constraints).toEqual([{ kind: 'frequency', times: 1, per: 'week' }]);
+  });
+
+  it('IMP-11: a "**" footnote is attached to the option that refers to it', () => {
+    const [, turkey] = options('ארוחת צהריים', 0);
+    expect(turkey!.footnote).toBe('נתחים רזים בלבד');
+    expect(turkey!.parts[0]!.foodText).toBe('הודו');
+  });
+
+  it('IMP-4/IMP-6: a missing quantity is never invented, and blocks activation until filled in', () => {
+    const salad = options('ארוחת ערב', 1)[0]!;
+    expect(summary(salad)).toEqual({
+      food: ['סלט'],
+      quantity: [{ kind: 'unquantified' }],
+      confidence: { foodText: 'parsed', quantity: 'missing' },
+    });
+    const problems = finalizeProblems({ dayTemplates: plan.dayTemplates, targets: {} });
+    expect(problems.filter((p) => p.code === 'missingField').length).toBeGreaterThan(0);
+    expect(problems.filter((p) => p.code !== 'missingField')).toEqual([]);
+  });
+
+  it('every option keeps its source line and page for the review screen (IMP-5)', () => {
+    const fish = friday.meals[1]!.components[0]!.options[0]!;
+    expect(fish.importInfo).toMatchObject({ sourceLine: 'מנת דג', page: 2 });
+    expect(fish.parts[0]).toEqual({ foodText: 'דג', quantity: { kind: 'unquantified', text: 'מנה' } });
+  });
+});
+
+describe('pieces of the parser', () => {
+  it.each([
+    ['150 גרם עוף', { kind: 'amount', amount: { kind: 'exact', value: 150 }, unit: { kind: 'g' } }, 'עוף', 'parsed'],
+    ['200 מ"ל חלב', { kind: 'amount', amount: { kind: 'exact', value: 200 }, unit: { kind: 'ml' } }, 'חלב', 'parsed'],
+    [
+      '1/2 כוס אורז'.replace('/', '⁄'),
+      { kind: 'amount', amount: { kind: 'exact', value: 0.5 }, unit: { kind: 'household', id: 'cup', label: 'כוס' } },
+      'אורז',
+      'parsed',
+    ],
+    [
+      'חצי פיתה',
+      { kind: 'amount', amount: { kind: 'exact', value: 0.5 }, unit: { kind: 'piece', label: 'פיתה' } },
+      'פיתה',
+      'parsed',
+    ],
+    [
+      'עד 2 כפיות דבש',
+      { kind: 'amount', amount: { kind: 'upTo', max: 2 }, unit: { kind: 'household', id: 'tsp', label: 'כפיות' } },
+      'דבש',
+      'parsed',
+    ],
+    ['0 גרם עוף', { kind: 'amount', amount: { kind: 'exact', value: 0 }, unit: { kind: 'g' } }, 'עוף', 'uncertain'], // the Phase 2 OCR failure
+    [
+      '8000 גרם עוף',
+      { kind: 'amount', amount: { kind: 'exact', value: 8000 }, unit: { kind: 'g' } },
+      'עוף',
+      'uncertain',
+    ],
+  ])('parseQuantity(%j)', (text, quantity, rest, confidence) => {
+    expect(parseQuantity(text)).toEqual({ quantity, rest, confidence });
+  });
+
+  it.each([
+    [
+      'פרוסת לחם מלא',
+      { kind: 'amount', amount: { kind: 'exact', value: 1 }, unit: { kind: 'piece', label: 'פרוסה' } },
+      'לחם מלא',
+    ],
+    [
+      'כוס חלב',
+      { kind: 'amount', amount: { kind: 'exact', value: 1 }, unit: { kind: 'household', id: 'cup', label: 'כוס' } },
+      'חלב',
+    ],
+    [
+      'גביע יוגורט 3%',
+      { kind: 'amount', amount: { kind: 'exact', value: 1 }, unit: { kind: 'piece', label: 'גביע' } },
+      'יוגורט 3%',
+    ],
+    [
+      'אורז 2-3 כפות מבושל',
+      {
+        kind: 'amount',
+        amount: { kind: 'range', min: 2, max: 3 },
+        unit: { kind: 'household', id: 'tbsp', label: 'כפות' },
+      },
+      'אורז מבושל',
+    ],
+  ])('a quantity written as a word or after the food: %j', (text, quantity, rest) => {
+    expect(parseQuantity(text)).toEqual({ quantity, rest, confidence: 'parsed' });
+  });
+
+  it('a percentage is not an amount, and a bare food has no quantity', () => {
+    expect(parseQuantity('יוגורט 3%')).toBeNull();
+    expect(parseQuantity('פיתה')).toBeNull();
+  });
+
+  it('a labelled line inside a meal; a footnote nobody refers to becomes an instruction', () => {
+    const p = parsePlan([{ lines: ['ארוחת ערב:', 'מנה עיקרית: עוף / דג', '* שמן זית בלבד'] }], newKey);
+    const component = p.dayTemplates[0]!.meals[0]!.components[0]!;
+    expect(component.label).toBe('מנה עיקרית');
+    expect(component.options.map((o) => o.parts[0]!.foodText)).toEqual(['עוף', 'דג']);
+    expect(p.instructions).toEqual(['* שמן זית בלבד']);
+  });
+
+  it('weekday headings, but not every "second"', () => {
+    expect(weekdaysInHeading('יום שישי:')).toEqual([5]);
+    expect(weekdaysInHeading('תפריט ליום שישי ושבת')).toEqual([5, 6]);
+    expect(weekdaysInHeading('שבת:')).toEqual([6]);
+    expect(weekdaysInHeading('ירק שני')).toEqual([]);
+    // OCR text is untrusted: inherited object keys are not weekdays or numbers.
+    expect(weekdaysInHeading('יום constructor')).toEqual([]);
+    expect(parseQuantity('constructor גרם')).toBeNull();
+    expect(weekdaysInHeading('2 פרוסות לחם ביום שישי בבוקר וגם בשבת בערב עם ירקות')).toEqual([]);
+  });
+
+  it('meal headings: text after the colon is food only if it has an amount', () => {
+    expect(mealHeading('ארוחת בוקר: 4 קרקרים')).toEqual({ name: 'ארוחת בוקר', optional: false, rest: '4 קרקרים' });
+    expect(mealHeading('ארוחת ביניים: אם צריך')).toEqual({ name: 'ארוחת ביניים', optional: true });
+    expect(mealHeading('ארוחת ביניים: אם מתחשק משהו')).toEqual({ name: 'ארוחת ביניים', optional: true });
+    expect(mealHeading('הערה חשובה: לשתות מים')).toBeNull();
+    expect(mealHeading('150 גרם: עוף')).toBeNull();
+  });
+
+  it('normalizes OCR punctuation', () => {
+    expect(normalizeLine('  ארוחת  בוקר:. ')).toBe('ארוחת בוקר:');
+    expect(normalizeLine('2–3 כפות')).toBe('2-3 כפות');
+    expect(normalizeLine('קוטג׳ 5%')).toBe("קוטג' 5%");
+  });
+});
+
+describe('PDF page images (IMP-1, IMP-8)', () => {
+  const latin1 = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+  const jpeg = (fill: string) => `\xff\xd8${fill}\xff\xd9`;
+  const pdf = (objects: string[]) =>
+    latin1(`%PDF-1.7\n${objects.map((o, i) => `${i + 1} 0 obj\n${o}\nendobj\n`).join('')}%%EOF`);
+  const image = (filter: string, data: string) =>
+    `<< /Type /XObject /Subtype /Image /Filter /${filter} /Length ${data.length} >>\nstream\n${data}\nendstream`;
+
+  it('finds each JPEG page image and returns its exact bytes', () => {
+    const file = pdf([
+      '<< /Type /Catalog >>',
+      image('DCTDecode', jpeg('page-one')),
+      image('DCTDecode', jpeg('page-two')),
+    ]);
+    const images = extractJpegs(file);
+    expect(images.map((b) => new TextDecoder('latin1').decode(b))).toEqual([jpeg('page-one'), jpeg('page-two')]);
+  });
+
+  it('skips non-JPEG images and refuses files it cannot use', () => {
+    expect(extractJpegs(pdf([image('FlateDecode', 'xx')]))).toEqual([]);
+    expect(pdfPageImages(pdf([image('FlateDecode', 'xx')]))).toEqual({ ok: false, problem: 'noImages' });
+    expect(pdfPageImages(latin1('not a pdf at all'))).toEqual({ ok: false, problem: 'notPdf' });
+    expect(pdfPageImages(pdf([image('DCTDecode', jpeg('p'))]))).toMatchObject({ ok: true });
+  });
+});

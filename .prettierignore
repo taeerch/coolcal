@@ -5,6 +5,7 @@ spikes
 private
 package-lock.json
 public/icons
+public/ocr
 
 # Hand-written docs: keep as written
 *.md

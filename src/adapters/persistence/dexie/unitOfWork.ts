@@ -50,6 +50,18 @@ function repositories(db: CoolcalDb): Repositories {
         await db.planActivations.add(a);
       },
     },
+    files: {
+      add: async (f) => {
+        await db.blobs.add(f);
+      },
+      listByVersion: async (versionId) =>
+        (await db.blobs.where('planVersionId').equals(versionId).toArray()).sort(
+          (a, b) => (a.page ?? 0) - (b.page ?? 0),
+        ),
+      deleteByVersion: async (versionId) => {
+        await db.blobs.where('planVersionId').equals(versionId).delete();
+      },
+    },
   };
 }
 
@@ -63,10 +75,14 @@ export function dexieUnitOfWork(db: CoolcalDb): UnitOfWork {
     db.plans,
     db.planVersions,
     db.planActivations,
+    db.blobs,
   ];
   const repos = repositories(db);
   return {
-    read: (work) => db.transaction('r', tables, () => work(repos)),
-    write: (work) => db.transaction('rw', tables, () => work(repos)),
+    // The scope functions must be `async`: only then does Dexie keep the transaction open across native
+    // `await`s inside the use case. A plain arrow worked for small writes by luck and failed with large
+    // page images (PrematureCommitError, DL-71).
+    read: (work) => db.transaction('r', tables, async () => work(repos)),
+    write: (work) => db.transaction('rw', tables, async () => work(repos)),
   };
 }

@@ -3,6 +3,8 @@ import { Link, Route, Switch, useLocation } from 'wouter';
 import { useI18n } from '../i18n/I18nProvider';
 import type { MessageKey } from '../i18n/messages';
 import { Backup } from '../screens/Backup';
+import { PlanReview } from '../plan/PlanReview';
+import { PlanScreen } from '../plan/PlanScreen';
 import { Settings } from '../screens/Settings';
 import { useQuery, useServices } from './services';
 import { UpdateBanner } from './UpdateBanner';
@@ -81,7 +83,11 @@ export function App() {
       <UpdateBanner />
       <main className="content">
         <Switch>
-          {TABS.map((tab) => (
+          <Route path="/plan">
+            <PlanScreen />
+          </Route>
+          <Route path="/plan/review/:id">{(params) => <PlanReview versionId={params.id} />}</Route>
+          {TABS.filter((tab) => tab.path !== '/plan').map((tab) => (
             <Route key={tab.path} path={tab.path}>
               <Placeholder title={tab.label} />
             </Route>
@@ -99,7 +105,13 @@ export function App() {
       </main>
       <nav className="tabbar" aria-label={t('nav.main')}>
         {TABS.map((tab) => (
-          <Link key={tab.path} href={tab.path} aria-current={location === tab.path ? 'page' : undefined}>
+          <Link
+            key={tab.path}
+            href={tab.path}
+            aria-current={
+              location === tab.path || (tab.path !== '/' && location.startsWith(`${tab.path}/`)) ? 'page' : undefined
+            }
+          >
             {t(tab.label)}
           </Link>
         ))}

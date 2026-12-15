@@ -7,6 +7,7 @@ import type { DataStore, Repositories, UnitOfWork } from '../../../application/p
 import type { GoalChange, Settings, UserProfile } from '../../../domain/profile/profile';
 import type { Measurement } from '../../../domain/body/measurement';
 import type { Plan, PlanActivation, PlanVersion } from '../../../domain/plan/plan';
+import type { StoredFile } from '../../../domain/import/storedFile';
 import { STORES, STORE_NAMES, type StoreDump, type StoreName } from '../../../domain/backup/backup';
 
 type State = Record<StoreName, Map<string, unknown>>;
@@ -72,6 +73,17 @@ export function memoryStorage(): MemoryStorage {
         listActivations: async () =>
           all<PlanActivation>('planActivations').sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom)),
         addActivation: async (a) => add('planActivations', a),
+      },
+      files: {
+        add: async (f) => add('blobs', f),
+        listByVersion: async (versionId) =>
+          all<StoredFile>('blobs')
+            .filter((f) => f.planVersionId === versionId)
+            .sort((a, b) => (a.page ?? 0) - (b.page ?? 0)),
+        deleteByVersion: async (versionId) => {
+          guard();
+          for (const [key, f] of s.blobs) if ((f as StoredFile).planVersionId === versionId) s.blobs.delete(key);
+        },
       },
     };
   };

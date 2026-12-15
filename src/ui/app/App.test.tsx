@@ -47,9 +47,9 @@ describe('App shell (I18N-1, NFR-9)', () => {
   });
 
   it('switches to English, left-to-right', () => {
-    renderAt('/plan', 'en');
+    renderAt('/history', 'en');
     expect(document.documentElement.dir).toBe('ltr');
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Plan');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('History');
   });
 
   it('shows a not-found screen for unknown addresses', () => {

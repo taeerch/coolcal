@@ -6,6 +6,7 @@ import type { Id } from '../../domain/shared/id';
 import type { GoalChange, Settings, UserProfile } from '../../domain/profile/profile';
 import type { Measurement } from '../../domain/body/measurement';
 import type { Plan, PlanActivation, PlanVersion } from '../../domain/plan/plan';
+import type { StoredFile } from '../../domain/import/storedFile';
 import type { StoreDump } from '../../domain/backup/backup';
 import type { EncryptedEnvelope } from '../../domain/backup/envelope';
 import type { Result } from '../../domain/shared/result';
@@ -59,6 +60,13 @@ export interface MetaRepository {
 }
 export type MetaKey = 'userId';
 
+/** Page images and PDFs kept with a plan version (IMP-5, IMP-10). */
+export interface FileRepository {
+  add(file: StoredFile): Promise<void>;
+  listByVersion(planVersionId: Id): Promise<StoredFile[]>;
+  deleteByVersion(planVersionId: Id): Promise<void>;
+}
+
 /** Plans, their versions and the activation timeline (PLN-1…PLN-6). */
 export interface PlanRepository {
   getPlan(id: Id): Promise<Plan | undefined>;
@@ -78,6 +86,7 @@ export interface Repositories {
   readonly measurements: MeasurementRepository;
   readonly meta: MetaRepository;
   readonly plans: PlanRepository;
+  readonly files: FileRepository;
 }
 
 /**
@@ -114,4 +123,15 @@ export interface BackupCrypto {
 export interface FileSharing {
   /** 'cancelled' = the user closed the share sheet without saving */
   save(file: { readonly name: string; readonly text: string }): Promise<'shared' | 'downloaded' | 'cancelled'>;
+}
+
+/** Reads the text lines of plan page images on the device (ADR 0004, IMP-8). */
+export interface OcrEngine {
+  /** Recorded in the plan version, so a result can be traced to the engine that produced it */
+  readonly version: string;
+  /** Lines of each page, top to bottom. The first call downloads the engine and models (~7 MB). */
+  readPages(
+    jpegPages: readonly Uint8Array<ArrayBuffer>[],
+    onProgress?: (p: { readonly page: number; readonly pages: number }) => void,
+  ): Promise<{ lines: string[] }[]>;
 }
