@@ -745,3 +745,53 @@ details > summary {
   color: var(--danger);
   font-weight: 700;
 }
+/* ---- Food search in the item editor (NUT-8, DL-86) ---- */
+.food-search {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.list-heading {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.food-results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.food-results li + li {
+  border-block-start: 1px solid var(--line);
+}
+.food-results button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px; /* touch target */
+  padding: 8px 10px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.food-results .badge {
+  margin-inline-start: 6px;
+}
+.small-print {
+  font-size: 0.8rem;
+}
+.food-change > summary {
+  cursor: pointer;
+  color: var(--accent);
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}

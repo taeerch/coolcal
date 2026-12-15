@@ -55,6 +55,7 @@ export function TextField(props: {
   /** A fixed id, when another part of the screen needs to focus this field */
   id?: string;
   optionalLabel?: string;
+  placeholder?: string;
   error?: string | undefined;
   children?: ReactNode;
 }) {
@@ -76,6 +77,7 @@ export function TextField(props: {
         aria-invalid={props.error ? true : undefined}
         aria-describedby={props.error ? errorId : undefined}
         autoComplete={props.autoComplete ?? 'off'}
+        placeholder={props.placeholder}
       />
       {props.children}
       {props.error && (

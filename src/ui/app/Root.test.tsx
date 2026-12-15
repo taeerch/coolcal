@@ -1,5 +1,6 @@
 // First run → onboarding → Today → Settings → Backup and data, with in-memory storage. Synthetic values only.
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { memoryReferenceCatalog, SAMPLE_REFERENCE_FOODS } from '../../adapters/catalog/memoryCatalog';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Router } from 'wouter';
 import { memoryLocation } from 'wouter/memory-location';
@@ -54,7 +55,7 @@ function renderApp(path = '/') {
   const plans = planUseCases({ uow, clock, ids, bus });
   const imports = importUseCases({ ocr: { version: 'none', readPages: async () => [] }, plans, ids });
   const diary = diaryUseCases({ uow, clock, ids, bus });
-  const foods = foodUseCases({ uow, clock, ids, bus });
+  const foods = foodUseCases({ uow, clock, ids, bus, catalog: memoryReferenceCatalog(SAMPLE_REFERENCE_FOODS) });
   const profile = profileUseCases({
     uow,
     clock,

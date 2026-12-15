@@ -6,7 +6,7 @@ Status: **nearly all answered (2026-12-14).** Each open question gives a default
 
 | ID | Question | Proposed default |
 |---|---|---|
-| Q-10 | Israeli food database (Tzameret) as the primary source? | Yes if the licence allows; USDA secondary. |
+| Q-10 | Israeli food database (Tzameret) as the primary source? | Yes; the data.gov.il terms allow it with credit to the source (checked 2026-12-15, DL-86). USDA secondary. |
 | Q-12 | Birth date or age only? | Birth year + month. |
 | Q-14 | Coffee counts toward hydration? | No (configurable). |
 | Q-15 | Is "COOLCAL" the final name? | Working name. |

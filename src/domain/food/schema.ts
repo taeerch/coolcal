@@ -19,6 +19,7 @@ export const foodSchema = z.strictObject({
   origin: z.strictObject({
     source: z.enum(['tzameret', 'usda', 'label', 'user']),
     sourceId: text(100).optional(),
+    datasetVersion: text(40).optional(),
   }),
   currentProfileId: id,
   searchTokens: z.array(text(100)).max(100),

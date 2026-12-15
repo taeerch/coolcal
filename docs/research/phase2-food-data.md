@@ -26,5 +26,5 @@
 ## Conclusions
 1. **Tzameret is usable as the primary source** (risk R5 largely retired): open licence, Hebrew names, local foods, household-unit weights (useful for "2 tablespoons", PLN-12).
 2. **Bundle size is not a concern:** ~0.2 MB gzipped, well under budget. USDA can stay secondary or be added later.
-3. **To verify before shipping:** the exact data.gov.il terms of use for "Other (Open)" (attribution wording, commercial use for CON-8).
+3. ~~To verify before shipping: the exact data.gov.il terms of use.~~ **Verified 2026-12-15** (DL-6, DL-86): commercial use and redistribution allowed; credit the source; no implied endorsement.
 4. Fibre gaps and the raw/cooked `state` require curation in the build script (DL-7).

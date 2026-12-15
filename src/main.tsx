@@ -13,6 +13,7 @@ import { dexieUnitOfWork } from './adapters/persistence/dexie/unitOfWork';
 import { dexieDataStore } from './adapters/persistence/dexie/dataStore';
 import { webCryptoBackup } from './adapters/crypto/webCryptoBackup';
 import { tesseractOcr } from './adapters/ocr/tesseractOcr';
+import { fetchReferenceCatalog } from './adapters/catalog/referenceCatalog';
 import {
   browserFileSharing,
   browserStoragePersistence,
@@ -31,7 +32,7 @@ const services = {
   bus,
   plans,
   diary: diaryUseCases({ uow, clock: systemClock, ids, bus }),
-  foods: foodUseCases({ uow, clock: systemClock, ids, bus }),
+  foods: foodUseCases({ uow, clock: systemClock, ids, bus, catalog: fetchReferenceCatalog() }),
   // The OCR engine loads only when a PDF is imported (ADR 0004): it is not part of the first download.
   imports: importUseCases({ ocr: tesseractOcr(), plans, ids }),
   profile: profileUseCases({

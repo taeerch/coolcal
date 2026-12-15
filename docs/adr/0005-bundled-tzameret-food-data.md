@@ -1,6 +1,6 @@
 # ADR 0005: Bundled offline food data, Tzameret first
 
-- **Status:** Proposed. Acceptance pending a check of the data.gov.il terms of use (attribution, commercial use).
+- **Status:** Accepted (2026-12-15). The data.gov.il terms of use were checked: commercial use and redistribution allowed, source credited, no implied endorsement (DL-6, DL-86).
 - **Date:** 2026-12-14
 - **Related requirements:** NUT-1…NUT-8, CON-8; Q-10; risk R5; decision log DL-6, DL-7
 
@@ -26,5 +26,6 @@ Measured on 2026-12-14 ([research/phase2-food-data.md](../research/phase2-food-d
 
 ## Consequences
 - The build script downloads through the data.gov.il datastore API (direct file links redirected to a sign-in page from a script).
-- Attribution text goes into the app's About screen.
-- Revisit if the terms forbid commercial use (CON-8).
+- Attribution text goes into the app's About screen (Settings → About), under search results and on a linked food.
+- The snapshot is built by `tools/build-foods.mjs` and committed (DL-86); raw and dry weights are ranked last and flagged (DL-87).
+- Revisit if the terms change: use is governed by the terms in force when the data was taken.

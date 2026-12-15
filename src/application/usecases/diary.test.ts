@@ -1,6 +1,7 @@
 // Today checklist use cases with in-memory storage (CHK-1…CHK-15). Synthetic plan content only.
 /* eslint-disable @typescript-eslint/no-non-null-assertion -- ids created by the setup in this file */
 import { describe, expect, it, vi } from 'vitest';
+import { memoryReferenceCatalog, SAMPLE_REFERENCE_FOODS } from '../../adapters/catalog/memoryCatalog';
 import { memoryStorage } from '../../adapters/persistence/memory/unitOfWork';
 import type { DayTemplate } from '../../domain/plan/plan';
 import type { DiaryDay } from '../../domain/shared/diaryDay';
@@ -119,7 +120,7 @@ async function setup(withPlan = true, linkChicken = false) {
     goal: 'cut',
   });
   const plans = planUseCases({ uow, clock, ids, bus });
-  const foods = foodUseCases({ uow, clock, ids, bus });
+  const foods = foodUseCases({ uow, clock, ids, bus, catalog: memoryReferenceCatalog(SAMPLE_REFERENCE_FOODS) });
   let versionId: Id | undefined;
   let chickenId: Id | undefined;
   if (linkChicken) {

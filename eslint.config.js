@@ -64,7 +64,7 @@ export default tseslint.config(
   {
     // Build and maintenance scripts run in Node.
     files: ['tools/**/*.mjs', '*.config.{js,ts}'],
-    languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly' } },
+    languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly', fetch: 'readonly' } },
   },
   {
     // Domain code is pure: no browser or storage APIs (NFR-11).

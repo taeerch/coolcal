@@ -31,6 +31,7 @@ export function Settings() {
         <SettingsForm profile={state.data.profile} settings={state.data.settings} goal={state.data.goal} />
       )}
       <StorageSection status={storage.status === 'ready' ? storage.data : undefined} />
+      <About />
     </section>
   );
 }
@@ -175,6 +176,18 @@ function StorageSection({ status }: { status: StorageStatus | undefined }) {
       <Link href="/settings/backup" className="row-link">
         {t('settings.backupLink')}
       </Link>
+    </div>
+  );
+}
+
+/** Version and data sources (ADR 0005: the national nutrition database is credited; no state endorsement). */
+function About() {
+  const { t } = useI18n();
+  return (
+    <div className="field">
+      <h2>{t('settings.about')}</h2>
+      <p className="hint">{t('settings.version', { version: __APP_VERSION__ })}</p>
+      <p className="hint">{t('settings.foodSource')}</p>
     </div>
   );
 }

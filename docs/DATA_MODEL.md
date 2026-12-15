@@ -98,7 +98,7 @@ Conversion rules (NUT-4): g ↔ ml only with an explicit density; a piece or hou
 | `NutritionProfile` | `foodId`, `version`, `basis: { quantity, unit: 'g'\|'ml' }`, `state: 'raw'\|'cooked'\|'dry'\|'prepared'\|'asSold'`, `ediblePortion: boolean`, `nutrients: NutrientValues`, `densityGPerMl?`, `servings: [{ label, amount }]` (the product's own units, `amount` in the basis unit: "bottle" = 250 ml; DL-82), `capturedAt` | **Immutable.** An edit creates `version + 1` and moves `currentProfileId` (NUT-10). The MVP matcher hides `raw`/`dry` (NUT-5). A plan or diary unit word matches a serving by its singular or plural form; "1 unit" means the only serving (DL-82). |
 | `FoodMatchMemory` | `normalizedText` → `foodId` | Remembers confirmed import matches (IMP-7). |
 
-The bundled reference dataset (ADR 0005) is a read-only static file, not an IndexedDB store.
+The bundled reference dataset (ADR 0005) is a read-only static file, not an IndexedDB store: `public/foods/tzameret.json`, built by `tools/build-foods.mjs` (DL-86). A header (format, source, dataset version, attribution, state names, unit names) and one row per food: `[code, he, en, energyKcal, protein, carbohydrate, fat, fibre, stateIndex, [unitIndex, grams, …]]`, values per 100 g, `null` when unknown. A linked food is copied as a `Food` with `origin: { source: 'tzameret', sourceId: code, datasetVersion }` and one profile (DL-28).
 
 ### 4.3 Plans (PLN-*)
 

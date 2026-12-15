@@ -1,14 +1,16 @@
-// Foods typed in from a label, edited as new profile versions (NUT-7, NUT-10, DL-82). Synthetic products only.
+// Foods typed in from a label, edited as new profile versions (NUT-7, NUT-10, DL-82), and the bundled reference
+// foods: search and copy on first use (NUT-8, DL-28, DL-86). Synthetic products only.
 import { describe, expect, it, vi } from 'vitest';
+import { memoryReferenceCatalog, SAMPLE_REFERENCE_FOODS } from '../../adapters/catalog/memoryCatalog';
 import { memoryStorage } from '../../adapters/persistence/memory/unitOfWork';
-import type { LabelInput } from '../../domain/food/food';
+import { nutrientsOf, type LabelInput } from '../../domain/food/food';
 import { formatUuidV7, type Id } from '../../domain/shared/id';
 import { ChangeBus } from '../changes';
-import type { Clock } from '../ports';
+import type { Clock, ReferenceCatalog } from '../ports';
 import { foodUseCases } from './foods';
 import { profileUseCases } from './profile';
 
-async function setup() {
+async function setup(catalog: ReferenceCatalog = memoryReferenceCatalog(SAMPLE_REFERENCE_FOODS, '2020-01-01')) {
   const clock: Clock = { now: () => new Date('2027-01-05T08:00:00Z'), utcOffsetMinutes: () => 120 };
   let n = 0;
   const ids = { next: () => formatUuidV7(1_700_000_000_000 + n++, new Uint8Array(10)) };
@@ -21,7 +23,7 @@ async function setup() {
     weightDevice: 'homeScale',
     goal: 'cut',
   });
-  return { foods: foodUseCases({ uow, clock, ids, bus }), bus, uow };
+  return { foods: foodUseCases({ uow, clock, ids, bus, catalog }), bus, uow };
 }
 
 const shake: LabelInput = {
@@ -100,5 +102,62 @@ describe('foods from a label (NUT-7)', () => {
     });
     expect((await foods.list()).map((f) => f.food.names.he)).toEqual(['a drink']);
     expect(await foods.saveLabel(shake, b.value.food.id)).toEqual({ ok: false, error: 'notFound' });
+  });
+});
+
+describe('reference foods (NUT-8, DL-28)', () => {
+  it("search lists the user's own foods first, then reference foods, with the source to credit", async () => {
+    const { foods } = await setup();
+    await foods.saveLabel({ ...shake, name: 'אורז פריך סינתטי' });
+    const found = await foods.search('אורז');
+    expect(found.mine.map((v) => v.food.names.he)).toEqual(['אורז פריך סינתטי']);
+    expect(found.reference.map((f) => f.code)).toEqual(['1', '2']); // cooked before raw (DL-87)
+    expect(found.attribution?.he).toContain('מקור');
+  });
+
+  it("a reference food is copied into the user's data once, and then found as their own", async () => {
+    const { foods, bus } = await setup();
+    const announced = vi.fn();
+    bus.subscribe(['food'], announced);
+    const first = await foods.useReference('3');
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    expect(first.value.food).toMatchObject({
+      names: { he: 'טחינה גולמית', en: 'Tahini, raw paste' },
+      kind: 'generic',
+      origin: { source: 'tzameret', sourceId: '3', datasetVersion: '2020-01-01' },
+    });
+    expect(first.value.profile).toMatchObject({ version: 1, basis: { quantity: 100, unit: 'g' }, state: 'asSold' });
+    expect(announced).toHaveBeenCalledTimes(1);
+
+    const again = await foods.useReference('3');
+    expect(again.ok && again.value.food.id).toBe(first.value.food.id);
+    expect(await foods.list()).toHaveLength(1);
+
+    const found = await foods.search('טחינה');
+    expect(found.mine.map((v) => v.food.id)).toEqual([first.value.food.id]);
+    expect(found.reference).toEqual([]);
+
+    // Household units in grams make "2 כפות" known (NUT-4).
+    const twoSpoons = nutrientsOf(first.value.profile, {
+      kind: 'amount',
+      amount: { kind: 'exact', value: 2 },
+      unit: { kind: 'household', id: 'tbsp', label: 'כפות' },
+    });
+    expect(twoSpoons.ok && twoSpoons.value['energyKcal']).toBe(180);
+  });
+
+  it('refuses a code the dataset does not have', async () => {
+    const { foods } = await setup();
+    expect(await foods.useReference('999')).toEqual({ ok: false, error: 'notFound' });
+  });
+
+  it("when the reference file cannot load, the user's own foods are still found", async () => {
+    const { foods } = await setup({ load: () => Promise.reject(new Error('offline')) });
+    await foods.saveLabel({ ...shake, name: 'אורז פריך סינתטי' });
+    const found = await foods.search('אורז');
+    expect(found).toMatchObject({ reference: [], attribution: null });
+    expect(found.mine).toHaveLength(1);
+    expect(await foods.useReference('1')).toEqual({ ok: false, error: 'notFound' });
   });
 });

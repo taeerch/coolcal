@@ -29,7 +29,8 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        // The reference foods (~0.2 MB compressed) are part of the install, so search works offline (NUT-8).
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}', 'foods/*.json'],
         // The OCR engine and models (~7 MB) are not part of the install: they are fetched on the first
         // import and kept for offline use (ADR 0004).
         globIgnores: ['ocr/**'],

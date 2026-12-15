@@ -16,7 +16,12 @@ import { defaultLoggedValue } from '../units/stepper';
 export interface Food extends RecordMeta {
   readonly names: { readonly he?: string; readonly en?: string };
   readonly kind: 'generic' | 'branded' | 'custom';
-  readonly origin: { readonly source: 'tzameret' | 'usda' | 'label' | 'user'; readonly sourceId?: string };
+  readonly origin: {
+    readonly source: 'tzameret' | 'usda' | 'label' | 'user';
+    readonly sourceId?: string;
+    /** The edition of the reference dataset the food was copied from (DL-28) */
+    readonly datasetVersion?: string;
+  };
   readonly currentProfileId: Id;
   /** Lower-case words of the names, for search */
   readonly searchTokens: readonly string[];
@@ -121,12 +126,25 @@ export function sameUnitWord(a: string, b: string): boolean {
 
 const GENERIC_UNIT = /^(יחידה|יחידות|מנה|מנות)?$/;
 
-/** The serving a written unit means: same word, or a product with one serving and a generic "unit". */
+/**
+ * The serving a written unit means: the same word; else a size of it ("פרוסה" → "פרוסה בינונית", or the only
+ * size there is; DL-88), shown to the user as the serving used; else, for a product with one serving, a
+ * generic "unit".
+ */
 export function servingFor(profile: Pick<NutritionProfile, 'servings'>, unit: Unit): Serving | undefined {
   if (unit.kind !== 'piece' && unit.kind !== 'household') return undefined;
-  const same = profile.servings.find((s) => sameUnitWord(s.label, unit.label));
+  const word = unit.label.trim();
+  const same = profile.servings.find((s) => sameUnitWord(s.label, word));
   if (same) return same;
-  return profile.servings.length === 1 && GENERIC_UNIT.test(unit.label.trim()) ? profile.servings[0] : undefined;
+  const sizes = word.includes(' ')
+    ? []
+    : profile.servings.filter((s) => {
+        const [first = '', ...rest] = s.label.split(' ');
+        return rest.length > 0 && sameUnitWord(first, word);
+      });
+  const size = sizes.find((s) => /בינוני/.test(s.label)) ?? (sizes.length === 1 ? sizes[0] : undefined);
+  if (size) return size;
+  return profile.servings.length === 1 && GENERIC_UNIT.test(word) ? profile.servings[0] : undefined;
 }
 
 export type AmountProblem = 'noAmount' | 'unknownUnit' | 'needsDensity';

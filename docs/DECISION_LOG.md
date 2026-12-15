@@ -95,6 +95,9 @@
 | [DL-83](#dl-83) | Per-portion limits: checked, and "preferably" is not a rule | Product / UX | Decided (owner) |
 | [DL-84](#dl-84) | Amounts the import got wrong, and typing an amount by hand | Import / UX | Decided (owner) |
 | [DL-85](#dl-85) | OCR misreads in a small-print footnote | Import / OCR | Open |
+| [DL-86](#dl-86) | Shipping the national food database: a committed snapshot | Data / build | Decided |
+| [DL-87](#dl-87) | Weights before cooking in search: last and warned, not hidden | Product / data | Decided |
+| [DL-88](#dl-88) | "A slice" when the database only knows thin, medium and thick slices | Data / UX | Decided |
 
 ---
 
@@ -155,9 +158,9 @@
 - **Why:** offline search, no third party sees food searches, no API key in the app.
 - **Formal record:** [ADR 0005](adr/0005-bundled-tzameret-food-data.md) (proposed).
 - **Verified on 2026-12-14** (spike c/d, details in [research/phase2-food-data.md](research/phase2-food-data.md)): Tzameret is published on data.gov.il by the Ministry of Health with licence "Other (Open)"; 4,624 foods with Hebrew and English names; a pruned file with 5 nutrients is ~1.2 MB (~0.2 MB gzipped).
-- **Still to verify:** the exact terms of the data.gov.il licence (attribution and commercial use).
+- **Verified on 2026-12-15:** the data.gov.il terms of use (https://data.gov.il/terms-of-use) allow commercial use, copying, redistribution in any medium and derived works; the source must be credited; no state endorsement may be implied; the data comes "as is". The dataset gives no separate licence text. Built in DL-86.
 - **In one sentence:** "I ship the Israeli national food database inside the app, so search is offline and private."
-- **Status:** decided, partly verified. **Links:** NUT-1…NUT-8, Q-10, risk R5.
+- **Status:** decided and verified (2026-12-15). **Links:** NUT-1…NUT-8, Q-10, risk R5, DL-86.
 
 <a id="dl-7"></a>
 ## DL-7 Raw vs cooked weights
@@ -885,3 +888,33 @@
 - **Trade-off:** seven words to fix by hand after an import.
 - **In one sentence:** "Small-print footnotes are read less well; for now they are fixed by hand, and a magnified second reading will be measured before it is added."
 - **Status:** open (2026-12-15). **Links:** ADR 0004, IMP-4, DL-20, DL-77.
+
+<a id="dl-86"></a>
+## DL-86 Shipping the national food database: a committed snapshot
+- **Problem:** the app needs the national nutrition database offline (ADR 0005). The build could download it each time, or the downloaded file could be kept in the repository. The data.gov.il terms had not been checked yet.
+- **Options:** (a) download in every build and in CI; (b) a script run by hand that writes a pruned file, committed; (c) copy foods into IndexedDB on first start.
+- **Decision:** (b). `tools/build-foods.mjs` reads the three tables through the portal's API (foods, unit names, grams per unit) and writes `public/foods/tzameret.json`: per food its code, Hebrew and English names, calories, protein, carbohydrate, fat and fibre per 100 g, a state read from the name (DL-87) and its household units in grams; one food per line. The service worker installs it (~0.2 MB compressed), and it is read only on the first search. A food is copied into the user's own data when first linked (DL-28). The terms were checked first: commercial use and redistribution are allowed with credit to the source and no implied endorsement; the credit is under the search results, on a linked food, and in Settings → About, with a line saying the state has not endorsed the app.
+- **Why:** builds and CI do not depend on a government portal being up or unchanged; a new edition is a reviewable diff; the app stays offline and private (nothing about searches leaves the phone).
+- **Trade-off:** ~0.7 MB in the repository; updates need someone to run the script (the portal's last change was in 2023).
+- **In one sentence:** "The national food database is downloaded by a script, kept in the repository as a small file, installed with the app and searched on the phone."
+- **Status:** decided and built (2026-12-15). **Links:** NUT-8, ADR 0005, DL-6, DL-28.
+
+<a id="dl-87"></a>
+## DL-87 Weights before cooking in search: last and warned, not hidden
+- **Problem:** NUT-5 says the matcher hides raw and dry profiles, because the plan's amounts are after cooking. In the database, "not cooked" marks raw meat and grains, but also frozen vegetables; "dry" marks dry pasta and also oats, which are weighed dry. Hiding them would hide foods the owner eats as weighed.
+- **Options:** (a) hide what the name marks as not cooked or dry; (b) show them last, with a "before cooking" badge, and a warning when one is linked; (c) treat every food the same.
+- **Decision:** (b). The build marks a food "raw" when a part of its name is "לא מבושל"/"לא אפוי", "dry" when it is "יבש" without a cooking word, "cooked" with a cooking word, and otherwise "as sold". Raw vegetables ("חי") stay as sold: they are eaten that way. Search ranks raw and dry after everything else; a linked one shows a red note that the plan's amounts are after cooking.
+- **Why:** a 3× error must be visible (DL-7), but hiding real choices is worse than warning about them.
+- **Trade-off:** the state is read from names, so a few foods may be marked wrongly; the badge and the note make that visible.
+- **In one sentence:** "Raw and dry weights come last in search and are flagged, instead of disappearing."
+- **Status:** decided and built (2026-12-15); NUT-5 updated. **Links:** NUT-5, DL-7, DL-86.
+
+<a id="dl-88"></a>
+## DL-88 "A slice" when the database only knows thin, medium and thick slices
+- **Problem:** the plan says "1 slice" but the database gives the weight of "thin slice", "medium slice" and "thick slice" (or only one of them). Without a match the portion stays unknown.
+- **Options:** (a) leave it unknown and ask for grams; (b) take the medium size, or the only size there is, and show which one was used; (c) ask each time.
+- **Decision:** (b). A plain unit word matches itself first; otherwise a size of it: "medium" when there is one, or the single size listed. The item editor says what was counted ("'פרוסה' counted as thick slice = 46 g"). With two sizes and no medium one, it stays unknown.
+- **Why:** NUT-4 forbids a silent conversion; a visible one that the owner can change (by writing grams) is useful and honest.
+- **Trade-off:** a medium slice may not be her slice; the line under the item shows it so she can correct it.
+- **In one sentence:** "'A slice' counts as the medium slice of that food, and the screen says so."
+- **Status:** decided and built (2026-12-15). **Links:** NUT-4, DL-82.

@@ -2,6 +2,7 @@
 // PDF → a draft shown as the menu and edited in place → plan in force; editing and deleting (IMP-1, IMP-5, IMP-6,
 // PLN-1, PLN-15, DL-65, DL-73, DL-74). Fake OCR, synthetic text only.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { memoryReferenceCatalog, SAMPLE_REFERENCE_FOODS } from '../../adapters/catalog/memoryCatalog';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Router } from 'wouter';
 import { memoryLocation } from 'wouter/memory-location';
@@ -48,7 +49,7 @@ async function renderPlan(pages: readonly (readonly string[])[] = PAGES) {
   await profile.completeOnboarding({ units: 'metric', locale: 'he', weightDevice: 'homeScale', goal: 'cut' });
   const ocr: OcrEngine = { version: 'fake', readPages: async () => pages.map((lines) => ({ lines: [...lines] })) };
   const plans = planUseCases({ uow, clock, ids, bus });
-  const foods = foodUseCases({ uow, clock, ids, bus });
+  const foods = foodUseCases({ uow, clock, ids, bus, catalog: memoryReferenceCatalog(SAMPLE_REFERENCE_FOODS) });
   const services = {
     bus,
     profile,
@@ -168,7 +169,7 @@ describe('PDF import → the plan as a menu → plan in force', () => {
     fireEvent.click(screen.getByRole('button', { name: '2 פרוסות לחם מלא' }));
     expect(await screen.findByText(/עריכה של התפריט הפעיל/)).toBeTruthy();
     // The tapped item's editor is already open in the copy.
-    const food = screen.getByDisplayValue('לחם מלא');
+    const food = screen.getByLabelText('מזון'); // the item's food text (the food search below starts from it)
     fireEvent.change(food, { target: { value: 'לחם שיפון' } });
     expect((await plans.forDay())?.version.number).toBe(1);
     fireEvent.click(screen.getByRole('button', { name: 'שמירת השינויים' }));
@@ -264,6 +265,38 @@ describe('PDF import → the plan as a menu → plan in force', () => {
     expect(screen.getByRole('button', { name: /^2 פרוסות לחם$/ }).classList.contains('blocking')).toBe(false);
   });
 
+  it('NUT-8, DL-86: search the national database from an item, link a cooked food, see one portion', async () => {
+    await renderPlan([['ארוחת צהריים:', '1 כוס אורז']]);
+    await choose(syntheticPdf([syntheticJpeg(1)]));
+    await screen.findByRole('heading', PLAN_H1);
+    fireEvent.click(screen.getByRole('button', { name: /^1 כוס אורז/ }));
+    const editor = () => document.querySelector('.option-editor') as HTMLElement;
+
+    // The search starts from the item's own words; nothing is linked until a food is tapped (IMP-7).
+    expect((within(editor()).getByLabelText('חיפוש מזון') as HTMLInputElement).value).toBe('אורז');
+    expect(await within(editor()).findByText('ממאגר התזונה הלאומי')).toBeTruthy();
+    const results = within(editor()).getAllByRole('button', { name: /^אורז לבן/ });
+    expect(results.map((b) => b.textContent)).toEqual([
+      'אורז לבן, מבושל⁨130⁩ קלוריות ל-100 גרם',
+      'אורז לבן, לא מבושל⁨360⁩ קלוריות ל-100 גרםלפני בישול',
+    ]);
+    expect(within(editor()).getByText('מקור: מאגר לדוגמה')).toBeTruthy();
+    expect(within(editor()).getByText('ערכים תזונתיים: עוד לא הוזנו.')).toBeTruthy();
+
+    fireEvent.click(results[0] as HTMLElement);
+    expect(await within(editor()).findByText('מוצר: ⁨אורז לבן, מבושל⁩')).toBeTruthy();
+    expect(within(editor()).getByText('הערכים ממאגר התזונה הלאומי של משרד הבריאות.')).toBeTruthy();
+    expect(within(editor()).getByText('מנה אחת: ⁨208⁩ קלוריות · ⁨4.3⁩ גרם חלבון')).toBeTruthy(); // a cup = 160 g
+    // Official values are not edited; another food can still be chosen.
+    expect(within(editor()).queryByRole('button', { name: 'עריכת הערכים' })).toBeNull();
+
+    // A weight before cooking is linked only with a warning (NUT-5, DL-87).
+    fireEvent.click(within(editor()).getByText('החלפה במזון אחר'));
+    fireEvent.click(await within(editor()).findByRole('button', { name: /^אורז לבן, לא מבושל/ }));
+    expect(await within(editor()).findByText(/הערכים של המזון הזה הם למשקל לפני בישול/)).toBeTruthy();
+    expect(within(editor()).getByText(/לא ידוע כמה זה "⁨כוס⁩" במזון הזה/)).toBeTruthy();
+  });
+
   it('DL-82/DL-83/DL-84: type "1 בקבוק", enter the label, see one portion against the item’s limits', async () => {
     await renderPlan([['ארוחת ביניים:', 'גביע יוגורט / משקה סינתטי (עד 160 קלוריות)']]);
     await choose(syntheticPdf([syntheticJpeg(1)]));
@@ -304,9 +337,8 @@ describe('PDF import → the plan as a menu → plan in force', () => {
 
     // The product can go on another item too.
     fireEvent.click(screen.getByRole('button', { name: /^1 גביע יוגורט/ }));
-    fireEvent.change(within(editor()).getByLabelText('או מוצר ששמרת'), {
-      target: { value: (screen.getByRole('option', { name: 'משקה סינתטי' }) as HTMLOptionElement).value },
-    });
+    fireEvent.change(within(editor()).getByLabelText('חיפוש מזון'), { target: { value: 'משקה' } });
+    fireEvent.click(await within(editor()).findByRole('button', { name: /^משקה סינתטי/ }));
     expect(await within(editor()).findByText('מוצר: ⁨משקה סינתטי⁩')).toBeTruthy();
     expect(within(editor()).getByText(/לא ידוע כמה זה/)).toBeTruthy(); // a cup of a bottled product
     fireEvent.click(within(editor()).getByRole('button', { name: 'הסרת המוצר' }));

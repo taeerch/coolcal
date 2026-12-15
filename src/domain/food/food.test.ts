@@ -116,6 +116,34 @@ describe('amounts of a product (NUT-4)', () => {
     expect(servingFor(drink, { kind: 'g' })).toBeUndefined();
   });
 
+  it('a unit without a size means the medium size, or the only size (DL-88)', () => {
+    const slices = {
+      servings: [
+        { label: 'פרוסה דקה', amount: 20 },
+        { label: 'פרוסה בינונית', amount: 30 },
+        { label: 'פרוסה עבה', amount: 45 },
+      ],
+    };
+    expect(servingFor(slices, piece('פרוסות'))?.label).toBe('פרוסה בינונית');
+    expect(servingFor({ servings: [{ label: 'פרוסה עבה', amount: 45 }] }, piece('פרוסה'))?.amount).toBe(45);
+    expect(
+      servingFor(
+        {
+          servings: [
+            { label: 'פרוסה דקה', amount: 20 },
+            { label: 'פרוסה עבה', amount: 45 },
+          ],
+        },
+        piece('פרוסה'),
+      ),
+    ).toBeUndefined();
+    // The plain word wins over its sizes; a written size is matched only exactly.
+    expect(servingFor({ servings: [...slices.servings, { label: 'פרוסה', amount: 25 }] }, piece('פרוסה'))?.amount).toBe(
+      25,
+    );
+    expect(servingFor(slices, piece('פרוסה גדולה'))).toBeUndefined();
+  });
+
   it('converts to the basis without guessing', () => {
     expect(amountInBasis(drink, 2, piece('בקבוק'))).toEqual({ ok: true, value: 500 });
     expect(amountInBasis(drink, 300, { kind: 'ml' })).toEqual({ ok: true, value: 300 });

@@ -1,5 +1,6 @@
 // The Today checklist with in-memory storage (CHK-1, CHK-2, CHK-6, CHK-7, CHK-14, CHK-15). Synthetic plan only.
 import { afterEach, describe, expect, it } from 'vitest';
+import { memoryReferenceCatalog, SAMPLE_REFERENCE_FOODS } from '../../adapters/catalog/memoryCatalog';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Router } from 'wouter';
 import { memoryLocation } from 'wouter/memory-location';
@@ -110,7 +111,7 @@ async function renderToday(withPlan = true, fishLabel = false) {
   });
   await profile.completeOnboarding({ units: 'metric', locale: 'he', weightDevice: 'homeScale', goal: 'cut' });
   const plans = planUseCases({ uow, clock, ids, bus });
-  const foods = foodUseCases({ uow, clock, ids, bus });
+  const foods = foodUseCases({ uow, clock, ids, bus, catalog: memoryReferenceCatalog(SAMPLE_REFERENCE_FOODS) });
   let days = [template];
   if (fishLabel) {
     // A synthetic fish typed in from its label (DL-82): 120 kcal and 20 g protein per 100 g.

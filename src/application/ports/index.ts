@@ -8,6 +8,7 @@ import type { Measurement } from '../../domain/body/measurement';
 import type { Plan, PlanActivation, PlanVersion } from '../../domain/plan/plan';
 import type { DiaryEntry, MealStatus } from '../../domain/diary/diary';
 import type { Food, NutritionProfile } from '../../domain/food/food';
+import type { ReferenceSet } from '../../domain/food/reference';
 import type { DiaryDay } from '../../domain/shared/diaryDay';
 import type { StoredFile } from '../../domain/import/storedFile';
 import type { StoreDump } from '../../domain/backup/backup';
@@ -145,6 +146,14 @@ export interface BackupCrypto {
 export interface FileSharing {
   /** 'cancelled' = the user closed the share sheet without saving */
   save(file: { readonly name: string; readonly text: string }): Promise<'shared' | 'downloaded' | 'cancelled'>;
+}
+
+/**
+ * The bundled reference foods (ADR 0005, NUT-8). Loaded on the first search, not with the app; read-only.
+ */
+export interface ReferenceCatalog {
+  /** Rejects when the file is missing or invalid */
+  load(): Promise<ReferenceSet>;
 }
 
 /** Reads the text lines of plan page images on the device (ADR 0004, IMP-8). */

@@ -1,15 +1,17 @@
 /**
- * Products and limits in the item editor (owner, DL-82, DL-83): link a part of an option to a food typed in from
- * its label (values per 100 g or 100 ml, and the size of its own unit, e.g. "bottle = 250 ml"), see what one
- * portion comes to, and check it against the item's limits ("up to N kcal", "preferably at least N g protein").
+ * Products and limits in the item editor (owner, DL-82, DL-83): link a part of an option to a food found in the
+ * national nutrition database or typed in from its label (values per 100 g or 100 ml, and the size of its own
+ * unit, e.g. "bottle = 250 ml"), see what one portion comes to, and check it against the item's limits
+ * ("up to N kcal", "preferably at least N g protein").
  */
 import { useEffect, useState } from 'react';
-import type { FoodView } from '../../application/usecases/foods';
+import type { FoodSearch as FoodSearchResult, FoodView } from '../../application/usecases/foods';
 import {
   checkConstraint,
   foodName,
   nutrientsOf,
   optionNutrients,
+  servingFor,
   type LabelInput,
   type LabelProblem,
   type ProfilesByFood,
@@ -58,10 +60,14 @@ export function PartProduct(props: {
   }
 
   if (linked) {
+    const reference = linked.food.origin.source === 'tzameret';
+    const beforeCooking = linked.profile.state === 'raw' || linked.profile.state === 'dry';
     const per100 = scaleNutrients(linked.profile.nutrients, linked.profile.basis.quantity, 100);
     const value = (k: string) => (typeof per100[k] === 'number' ? num(Math.round(per100[k] * 10) / 10) : '?');
     const basis = t(linked.profile.basis.unit === 'ml' ? 'food.per100ml' : 'food.per100g');
     const amount = nutrientsOf(linked.profile, part.quantity);
+    const used =
+      amount.ok && part.quantity.kind === 'amount' ? servingFor(linked.profile, part.quantity.unit) : undefined;
     return (
       <div className="product">
         <p>
@@ -79,18 +85,36 @@ export function PartProduct(props: {
             </span>
           ))}
         </p>
+        {used && used.label !== unitLabel.trim() && (
+          <p className="muted">
+            {t(linked.profile.basis.unit === 'ml' ? 'food.servingUsedMl' : 'food.servingUsedG', {
+              unit: unitLabel,
+              label: used.label,
+              amount: num(used.amount),
+            })}
+          </p>
+        )}
+        {reference && <p className="muted small-print">{t('food.fromReference')}</p>}
+        {beforeCooking && <p className="deviation">{t('food.rawWarning')}</p>}
         {!amount.ok && amount.error === 'unknownUnit' && (
-          <p className="field-error">{t('food.unknownUnit', { unit: unitLabel || '?' })}</p>
+          <p className="field-error">
+            {t(reference ? 'food.unknownUnitReference' : 'food.unknownUnit', { unit: unitLabel || '?' })}
+          </p>
         )}
         <div className="actions">
-          <button type="button" className="link-button" onClick={() => setForm('edit')}>
-            {t('food.editValues')}
-          </button>
+          {!reference && (
+            <button type="button" className="link-button" onClick={() => setForm('edit')}>
+              {t('food.editValues')}
+            </button>
+          )}
           <button type="button" className="link-button" onClick={() => props.onLink(undefined)}>
             {t('food.unlink')}
           </button>
         </div>
-        <ChooseFood foods={foods} current={linked.food.id} onChoose={props.onLink} />
+        <details className="food-change">
+          <summary>{t('food.change')}</summary>
+          <FoodSearch initial={part.foodText} current={linked.food.id} onChoose={props.onLink} />
+        </details>
       </div>
     );
   }
@@ -98,34 +122,102 @@ export function PartProduct(props: {
   return (
     <div className="product">
       <p className="muted">{t('food.noValues')}</p>
+      <FoodSearch initial={part.foodText} onChoose={props.onLink} />
       <div className="actions">
         <button type="button" className="secondary small" onClick={() => setForm('new')}>
           {t('food.fromLabel')}
         </button>
       </div>
-      <ChooseFood foods={foods} onChoose={props.onLink} />
     </div>
   );
 }
 
-/** A saved product, chosen from the list ("change the default product", owner). */
-function ChooseFood(props: { foods: readonly FoodView[]; current?: Id; onChoose: (id: Id) => void }) {
-  const { t } = useI18n();
-  const others = props.foods.filter((f) => f.food.id !== props.current);
-  if (others.length === 0) return null;
+/**
+ * Search the user's foods and the national nutrition database (NUT-8). It starts from the item's own words as a
+ * suggestion; nothing is linked until the user taps a food (IMP-7: the user confirms every match).
+ */
+function FoodSearch(props: { initial: string; current?: Id; onChoose: (id: Id) => void }) {
+  const { t, num, locale } = useI18n();
+  const { foods } = useServices();
+  const [query, setQuery] = useState(props.initial);
+  const [result, setResult] = useState<FoodSearchResult | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    const timer = setTimeout(() => {
+      void foods.search(query, 6).then((r) => {
+        if (live) setResult(r);
+      });
+    }, 150);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [foods, query]);
+
+  const chooseReference = async (code: string) => {
+    setBusy(true);
+    const copied = await foods.useReference(code);
+    setBusy(false);
+    if (copied.ok) props.onChoose(copied.value.food.id);
+  };
+  const kcalLine = (kcal: number | null | undefined, unit: 'g' | 'ml') =>
+    t(unit === 'ml' ? 'food.kcalPer100ml' : 'food.kcalPer100g', {
+      kcal: typeof kcal === 'number' ? num(Math.round(kcal)) : '?',
+    });
+  const mine = result?.mine.filter((v) => v.food.id !== props.current) ?? [];
+  const reference = result?.reference ?? [];
+  const searched = result !== null && query.trim() !== '';
+
   return (
-    <div className="field">
-      <label>
-        {props.current ? t('food.change') : t('food.choose')}
-        <select value="" onChange={(e) => e.target.value && props.onChoose(e.target.value as Id)}>
-          <option value="">{t('food.chooseHint')}</option>
-          {others.map((f) => (
-            <option key={f.food.id} value={f.food.id}>
-              {foodName(f.food)}
-            </option>
-          ))}
-        </select>
-      </label>
+    <div className="food-search">
+      <TextField label={t('food.search')} placeholder={t('food.searchExample')} value={query} onChange={setQuery} />
+      {mine.length > 0 && (
+        <>
+          <p className="list-heading">{t('food.mine')}</p>
+          <ul className="food-results">
+            {mine.map((v) => (
+              <li key={v.food.id}>
+                <button type="button" onClick={() => props.onChoose(v.food.id)}>
+                  <span>{foodName(v.food)}</span>
+                  <span className="muted">
+                    {kcalLine(
+                      scaleNutrients(v.profile.nutrients, v.profile.basis.quantity, 100)['energyKcal'],
+                      v.profile.basis.unit,
+                    )}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {reference.length > 0 && (
+        <>
+          <p className="list-heading">{t('food.reference')}</p>
+          <ul className="food-results">
+            {reference.map((f) => (
+              <li key={f.code}>
+                <button type="button" disabled={busy} onClick={() => void chooseReference(f.code)}>
+                  <span>{f.he}</span>
+                  <span className="muted">
+                    {kcalLine(f.nutrients['energyKcal'], 'g')}
+                    {(f.state === 'raw' || f.state === 'dry') && (
+                      <span className="badge uncertain">{t('food.beforeCooking')}</span>
+                    )}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {searched && mine.length === 0 && reference.length === 0 && <p className="muted">{t('food.noResults')}</p>}
+      {result && result.attribution === null && <p className="muted">{t('food.referenceUnavailable')}</p>}
+      {result?.attribution && reference.length > 0 && (
+        <p className="muted small-print">{result.attribution[locale === 'en' ? 'en' : 'he']}</p>
+      )}
     </div>
   );
 }
@@ -293,10 +385,11 @@ export function PortionCheck({ option, profiles }: { option: PlanOption; profile
   return (
     <div className="portion">
       <p>
-        {t(portion.complete ? 'food.portion' : 'food.portionAtLeast', {
-          kcal: amount(portion.kcal, 0),
-          protein: amount(portion.protein, 1),
-        })}
+        {portion.complete
+          ? t('food.portion', { kcal: amount(portion.kcal, 0), protein: amount(portion.protein, 1) })
+          : portion.kcal > 0
+            ? t('food.portionAtLeast', { kcal: amount(portion.kcal, 0), protein: amount(portion.protein, 1) })
+            : t('food.portionUnknown')}
       </p>
       {checks.map(({ c, result }, i) => (
         <p key={i} className={result === 'ok' ? 'check-ok' : result === 'unknown' ? 'muted' : 'deviation'}>
