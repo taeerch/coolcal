@@ -889,6 +889,19 @@ details > summary {
   gap: 4px 8px;
   padding-block: 4px;
 }
+/* ---- The product and amount of a portion or a capped item (CHK-13, DL-95) ---- */
+.product-line {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding-inline-start: 42px;
+}
+.check-row > .add-food {
+  flex-basis: 100%;
+  order: 2; /* under the item's chip */
+}
 /* ---- An item's list on Today (owner, DL-91, DL-94): the same for every item ---- */
 .check-row.with-picker .check-main {
   min-inline-size: 55%; /* the text keeps its room; the chip goes to the line below */

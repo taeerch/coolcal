@@ -5,6 +5,7 @@
  */
 import { useState } from 'react';
 import type { DayView } from '../../application/usecases/diary';
+import { countedEntries } from '../../domain/diary/diary';
 import { roundNutrient, sumNutrients } from '../../domain/nutrition/nutrients';
 import { hasTarget, targetProgress, type Progress } from '../../domain/nutrition/progress';
 import { badTargets, type NutrientTarget, type TargetNutrient, type TargetSet } from '../../domain/plan/plan';
@@ -17,7 +18,9 @@ const ROWS = ['energyKcal', 'protein', 'carbohydrate', 'fat', 'fiber'] as const 
 export function MacroCard({ view }: { view: DayView }) {
   const { t } = useI18n();
   const [editing, setEditing] = useState(false);
-  const eaten = view.entries.filter((e) => e.kind !== 'eatenOut');
+  const meals = view.plan?.template?.meals ?? [];
+  const eaten = countedEntries(view.entries, meals);
+  const notCounted = meals.filter((m) => m.byPortion).map((m) => m.name);
   const totals = sumNutrients(eaten.map((e) => e.nutrients));
   const targets: TargetSet = view.plan?.version.targets ?? {};
   const anyTarget = ROWS.some((n) => hasTarget(targets[n]));
@@ -41,6 +44,9 @@ export function MacroCard({ view }: { view: DayView }) {
         ),
       )}
       {incomplete && <p className="muted small-print">{t('today.totalsIncomplete')}</p>}
+      {notCounted.length > 0 && (
+        <p className="muted small-print">{t('macros.notCounted', { meals: notCounted.join(', ') })}</p>
+      )}
       {editing && view.plan ? (
         <TargetEditor targets={targets} onDone={() => setEditing(false)} />
       ) : view.plan && isToday ? (

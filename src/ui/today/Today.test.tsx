@@ -96,7 +96,7 @@ const template: DayTemplate = {
   ],
 };
 
-async function renderToday(withPlan = true, fishLabel = false) {
+async function renderToday(withPlan = true, fishLabel = false, change = (t: DayTemplate) => t) {
   // Tuesday 2027-01-05, 10:00 local.
   const clock = { now: () => new Date('2027-01-05T08:00:00Z'), utcOffsetMinutes: () => 120 };
   let n = 0;
@@ -137,7 +137,7 @@ async function renderToday(withPlan = true, fishLabel = false) {
       name: 'סינתטי',
       source: { kind: 'manual' },
       instructions: [],
-      dayTemplates: days,
+      dayTemplates: days.map(change),
     });
     await plans.activate(id, '2027-01-01' as DiaryDay);
   }
@@ -165,7 +165,8 @@ async function renderToday(withPlan = true, fishLabel = false) {
   return { diary, plans, profile, water };
 }
 
-const meal = (name: string) => screen.getByRole('region', { name }) as HTMLElement;
+/** A meal's card, by the start of its heading (a meal by portion says so after its name). */
+const meal = (name: string) => screen.getByRole('region', { name: new RegExp(`^${name}`) }) as HTMLElement;
 const box = (name: string | RegExp) => screen.getByRole('checkbox', { name });
 /** Opens the list of the meal's item that has more than one option (DL-94; one such item per meal here). */
 const openList = (mealName: string) => {
@@ -328,6 +329,73 @@ describe('Today checklist', () => {
     fireEvent.click(box('2 פרוסות לחם מלא'));
     await waitFor(() => expect(macro('קלוריות').value).toBe('לפחות 180'));
     expect(screen.getByText('(לחלק מהפריטים עוד אין ערכים)')).toBeTruthy();
+  });
+});
+
+describe('the product of a portion or a capped item (CHK-13, DL-95), and a meal by portion (DL-96)', () => {
+  // The crackers are capped at 150 kcal, as "up to N kcal" items are.
+  const capped = (t: DayTemplate): DayTemplate =>
+    JSON.parse(
+      JSON.stringify(t).replace(
+        '"key":"crackers","parts":[{"foodText":"קרקרים","quantity":{"kind":"unquantified"}}],"constraints":[]',
+        '"key":"crackers","parts":[{"foodText":"קרקרים","quantity":{"kind":"unquantified"}}],"constraints":[{"kind":"maxKcalPerItem","kcal":150}]',
+      ),
+    );
+
+  it('CHK-13: ticking asks which product and how much, within the cap; the row and the day count it', async () => {
+    const { diary } = await renderToday(true, false, capped);
+    pick('ארוחת בוקר', 'קרקרים');
+    fireEvent.click(box(/^קרקרים/));
+    const step = await screen.findByRole('group', { name: 'מה אכלת: ⁨קרקרים⁩' });
+    expect(within(step).getByText(/עד ⁨150⁩ קלוריות/)).toBeTruthy();
+    fireEvent.change(within(step).getByLabelText('חיפוש מוצר'), { target: { value: 'אורז מבושל' } });
+    fireEvent.click(await within(step).findByRole('button', { name: /^אורז לבן, מבושל/ }));
+    // 130 kcal per 100 g: the most within 150 kcal, in steps of 5 g.
+    const amount = (await within(step).findByLabelText('כמות')) as HTMLInputElement;
+    expect(amount.value).toBe('115 גרם');
+    expect(within(step).getByText('בערך ⁨150⁩ קלוריות')).toBeTruthy();
+    fireEvent.change(amount, { target: { value: '200 גרם' } });
+    expect(within(step).getByText('מעל ⁨150⁩ הקלוריות שבתפריט')).toBeTruthy();
+    fireEvent.click(within(step).getByRole('button', { name: 'שמירה' }));
+    const row = () => box(/^קרקרים/).closest('.check-row') as HTMLElement;
+    expect(await within(row()).findByText('אורז לבן, מבושל · 200 גרם')).toBeTruthy();
+    expect(within(row()).getByText('⁨260⁩ קלוריות')).toBeTruthy();
+    expect(within(row()).getByText('מעל ⁨150⁩ הקלוריות שבתפריט')).toBeTruthy();
+    expect(macro('קלוריות').value).toBe('260');
+    // "Change" opens it again at the product and amount saved.
+    fireEvent.click(within(row()).getByRole('button', { name: 'מוצר וכמות: ⁨קרקרים⁩' }));
+    const again = await screen.findByRole('group', { name: 'מה אכלת: ⁨קרקרים⁩' });
+    expect(((await within(again).findByLabelText('כמות')) as HTMLInputElement).value).toBe('200 גרם');
+    fireEvent.click(within(again).getByRole('button', { name: 'אחר כך' }));
+    expect((await diary.day()).entries[0]).toMatchObject({
+      foodName: 'אורז לבן, מבושל',
+      nutrients: { energyKcal: 260 },
+    });
+  });
+
+  it('CHK-13: "later" leaves the question on the row', async () => {
+    await renderToday();
+    pick('ארוחת בוקר', 'קרקרים');
+    fireEvent.click(box(/^קרקרים/));
+    const step = await screen.findByRole('group', { name: 'מה אכלת: ⁨קרקרים⁩' });
+    fireEvent.click(within(step).getByRole('button', { name: 'אחר כך' }));
+    expect(await screen.findByText('איזה מוצר ובאיזו כמות?')).toBeTruthy();
+  });
+
+  it('DL-96: a meal by portion is not counted in the day, and its rows show no calories', async () => {
+    const byPortion = (t: DayTemplate): DayTemplate => ({
+      ...t,
+      meals: t.meals.map((m) => (m.key === 'lunch' ? { ...m, byPortion: true } : m)),
+    });
+    await renderToday(true, true, byPortion);
+    const lunch = meal('ארוחת צהריים');
+    expect(within(lunch).getByText(/לפי מנות, בלי ספירת קלוריות/)).toBeTruthy();
+    expect(screen.getByText('לא נספר כאן (לפי מנות): ⁨ארוחת צהריים⁩')).toBeTruthy();
+    pick('ארוחת צהריים', '150 גרם דג');
+    fireEvent.click(box('150 גרם דג'));
+    await waitFor(() => expect(box('150 גרם דג').getAttribute('aria-checked')).toBe('true'));
+    expect(macro('קלוריות').value).toBe('0');
+    expect(within(lunch).queryByText('⁨180⁩ קלוריות')).toBeNull();
   });
 });
 

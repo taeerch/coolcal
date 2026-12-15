@@ -6,12 +6,12 @@
  * Meal states are derived, never stored (CHK-7); only an explicit skip is stored.
  */
 import type { NutrientValues } from '../nutrition/nutrients';
-import type { Component, Meal } from '../plan/plan';
+import type { Component, Meal, OptionPart, PlanOption } from '../plan/plan';
 import type { DiaryDay } from '../shared/diaryDay';
 import type { Id } from '../shared/id';
 import type { Instant } from '../shared/instant';
 import type { RecordMeta } from '../shared/record';
-import { amountBounds, type Quantity } from '../units/quantity';
+import { amountBounds, type Quantity, type Unit } from '../units/quantity';
 import { defaultLoggedValue } from '../units/stepper';
 
 /** The meal an entry belongs to. */
@@ -233,4 +233,61 @@ export function lastChoices(entries: readonly DiaryEntry[]): ReadonlyMap<string,
     if (!seen || at > seen.at) latest.set(key, { at, optionKey: e.plan.optionKey });
   }
   return new Map([...latest].map(([key, v]) => [key, v.optionKey]));
+}
+
+/**
+ * The entries the day's calories and macros add up (DSH-1, DL-93): not an "eaten out" mark, and nothing of a meal
+ * eaten by portion with no calorie counting (owner, DL-96).
+ */
+export function countedEntries(entries: readonly DiaryEntry[], meals: readonly Meal[]): DiaryEntry[] {
+  const byPortion = new Set(meals.filter((m) => m.byPortion).map((m) => m.key));
+  return live(entries).filter((e) => e.kind !== 'eatenOut' && !(e.plan && byPortion.has(e.plan.mealKey)));
+}
+
+/** The option's "up to N kcal" (PLN-13), if it has one. */
+export function kcalCap(option: Pick<PlanOption, 'constraints'>): number | undefined {
+  for (const c of option.constraints) if (c.kind === 'maxKcalPerItem') return c.kcal;
+  return undefined;
+}
+
+/**
+ * Whether a part asks for the product and amount eaten when it is logged (CHK-13, DL-95): it has no amount ("a
+ * portion of fish"), or its option is capped by calories ("up to 100 kcal").
+ */
+export function asksProduct(option: Pick<PlanOption, 'constraints'>, part: Pick<OptionPart, 'quantity'>): boolean {
+  return part.quantity.kind === 'unquantified' || kcalCap(option) !== undefined;
+}
+
+const sameUnit = (a: Unit, b: Unit) =>
+  a.kind === b.kind && (a.kind === 'g' || a.kind === 'ml' || ('label' in b && a.label === b.label));
+
+/**
+ * Whether an entry carries a product and amount the user chose (CHK-13), not the plan's own: another food than the
+ * part's, or the part's food in another unit or for a part with no amount. − / + do not apply to it.
+ */
+export function chosenProduct(entry: DiaryEntry, part: Pick<OptionPart, 'foodId' | 'quantity'>): boolean {
+  const q = entry.actual.quantity;
+  if (!entry.foodId || q.kind !== 'amount') return false;
+  if (entry.foodId !== part.foodId) return true;
+  return part.quantity.kind !== 'amount' || !sameUnit(q.unit, part.quantity.unit);
+}
+
+/**
+ * The product and amount chosen last for one part of an option (CHK-13: one tap keeps the last amount used), from
+ * live entries of earlier days or earlier the same day; the latest by day, then by time.
+ */
+export function lastProduct(
+  entries: readonly DiaryEntry[],
+  at: Pick<PlanRef, 'mealKey' | 'componentKey' | 'optionKey' | 'partIndex'>,
+  part: Pick<OptionPart, 'foodId' | 'quantity'>,
+): DiaryEntry | undefined {
+  let best: DiaryEntry | undefined;
+  for (const e of live(entries)) {
+    if (e.kind !== 'planned' || !isPlanRef(e.plan)) continue;
+    const p = e.plan;
+    if (p.mealKey !== at.mealKey || p.componentKey !== at.componentKey) continue;
+    if (p.optionKey !== at.optionKey || p.partIndex !== at.partIndex || !chosenProduct(e, part)) continue;
+    if (!best || `${e.diaryDay}|${e.loggedAt}` > `${best.diaryDay}|${best.loggedAt}`) best = e;
+  }
+  return best;
 }

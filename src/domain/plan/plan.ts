@@ -72,6 +72,11 @@ export interface Meal {
   readonly optional: boolean;
   /** Shows "eaten out" for this meal (CHK-14) */
   readonly allowEatenOut: boolean;
+  /**
+   * Eaten by portion as the plan writes it, with no calorie counting, e.g. a Friday meal (owner, DL-96): its items
+   * ask for no product (CHK-13) and its entries stay out of the day's calories and macros.
+   */
+  readonly byPortion?: boolean;
   readonly components: readonly Component[];
 }
 

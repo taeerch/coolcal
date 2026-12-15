@@ -23,7 +23,7 @@ import { useI18n } from '../i18n/I18nProvider';
 import { formatOption, formatQuantity } from '../plan/format';
 
 /** Numbers as typed in the amount field: no thousands separator, which the field would not read back. */
-const typed = (n: number, digits = 2) => String(Number(n.toFixed(digits)));
+export const typed = (n: number, digits = 2) => String(Number(n.toFixed(digits)));
 
 /** A button that opens the search, then the amount, then adds the food. */
 export function AddFoodButton(props: {
@@ -104,7 +104,7 @@ function AddFood({
  * "1 <unit>" for the first unit word the food knows, as typed in the amount field: a plain word ("יחידה"), which
  * also stands for its medium size (DL-88). undefined: no unit; grams then.
  */
-function defaultAmount(profile: NutritionProfile): string | undefined {
+export function defaultAmount(profile: NutritionProfile): string | undefined {
   for (const s of profile.servings) {
     const word = s.label.split(' ')[0] ?? '';
     const quantity = quantityFromText(`1 ${word}`);
@@ -114,7 +114,7 @@ function defaultAmount(profile: NutritionProfile): string | undefined {
 }
 
 /** The amount field, with the unit the food was counted by when it differs from the word typed (DL-88). */
-function AmountField(props: {
+export function AmountField(props: {
   profile: NutritionProfile;
   text: string;
   onChange: (text: string) => void;

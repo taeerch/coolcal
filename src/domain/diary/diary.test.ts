@@ -5,8 +5,13 @@ import type { DiaryDay } from '../shared/diaryDay';
 import type { Id } from '../shared/id';
 import type { Instant } from '../shared/instant';
 import {
+  asksProduct,
+  chosenProduct,
   componentUse,
+  countedEntries,
+  kcalCap,
   lastChoices,
+  lastProduct,
   loggedQuantity,
   loggedValue,
   mealState,
@@ -236,5 +241,62 @@ describe('the option chosen last, for the picker (owner, DL-91)', () => {
       ['m/c1', 'o3'],
       ['m/c2', 'o2'],
     ]);
+  });
+});
+
+describe('the product and amount of an unquantified or capped part (CHK-13, DL-95)', () => {
+  const grams = (value: number) => ({ kind: 'amount', amount: { kind: 'exact', value }, unit: g }) as const;
+  const unit = (label: string) =>
+    ({ kind: 'amount', amount: { kind: 'exact', value: 1 }, unit: { kind: 'piece', label } }) as const;
+  const portion = { foodText: 'fish', quantity: { kind: 'unquantified' } } as const;
+  const capped = { foodText: 'dessert', foodId: 'p' as Id, quantity: unit('unit') };
+
+  it('asks for a product when the part has no amount or its option is capped by calories', () => {
+    const cap = [{ kind: 'maxKcalPerItem', kcal: 100 }] as const;
+    expect(kcalCap({ constraints: cap })).toBe(100);
+    expect(kcalCap({ constraints: [] })).toBeUndefined();
+    expect(asksProduct({ constraints: [] }, portion)).toBe(true);
+    expect(asksProduct({ constraints: cap }, capped)).toBe(true);
+    expect(asksProduct({ constraints: [] }, { quantity: grams(100) })).toBe(false);
+  });
+
+  it('a product is chosen when it is not the part’s own food in the part’s own unit', () => {
+    expect(chosenProduct(entry(1), portion)).toBe(false); // nothing chosen yet
+    expect(chosenProduct(entry(1, { foodId: 'f' as Id, actual: { quantity: grams(120) } }), portion)).toBe(true);
+    expect(chosenProduct(entry(2, { foodId: 'p' as Id, actual: { quantity: unit('unit') } }), capped)).toBe(false);
+    expect(chosenProduct(entry(2, { foodId: 'p' as Id, actual: { quantity: unit('cup') } }), capped)).toBe(true);
+    expect(chosenProduct(entry(2, { foodId: 'p' as Id, actual: { quantity: grams(80) } }), capped)).toBe(true);
+    expect(chosenProduct(entry(2, { foodId: 'q' as Id, actual: { quantity: unit('unit') } }), capped)).toBe(true);
+    expect(chosenProduct(entry(2, { foodId: 'q' as Id }), capped)).toBe(false); // no amount
+  });
+
+  it('the last one used for the same part, by day then time, live and chosen only', () => {
+    const where = { mealKey: 'm', componentKey: 'c1', optionKey: 'o1', partIndex: 0 };
+    const chosen = (n: number, day: string, over: Partial<DiaryEntry> = {}) =>
+      entry(n, { foodId: `f${n}` as Id, actual: { quantity: grams(n * 10) }, diaryDay: day as DiaryDay, ...over });
+    const later = '2027-01-05T09:00:00.000Z' as Instant;
+    const all = [
+      chosen(1, '2027-01-03'),
+      chosen(2, '2027-01-04'),
+      chosen(3, '2027-01-04', { deletedAt: later, loggedAt: later }),
+      chosen(4, '2027-01-04', { plan: ref('c1', 'o9') }),
+      chosen(5, '2027-01-04', { plan: ref('c1', 'o1', 1) }),
+      chosen(6, '2027-01-04', { kind: 'substitution' }),
+      entry(7, { diaryDay: '2027-01-05' as DiaryDay }),
+    ];
+    expect(lastProduct(all, where, portion)?.id).toBe('e2');
+    expect(lastProduct([entry(7)], where, portion)).toBeUndefined();
+  });
+});
+
+describe('a meal eaten by portion (owner, DL-96)', () => {
+  it('its entries and "eaten out" marks are not counted in the day', () => {
+    const other = { ...meal(), key: 'f', byPortion: true };
+    const friday = entry(2, { plan: { ...ref('c1', 'o1'), mealKey: 'f' } });
+    const out = entry(3, { kind: 'eatenOut', plan: { versionId: 'v' as Id, templateKey: 't', mealKey: 'm' } });
+    const snack = Object.fromEntries(
+      Object.entries(entry(4, { kind: 'unplanned' })).filter(([k]) => k !== 'plan'),
+    ) as unknown as DiaryEntry;
+    expect(countedEntries([entry(1), friday, out, snack], [meal(), other]).map((e) => e.id)).toEqual(['e1', 'e4']);
   });
 });

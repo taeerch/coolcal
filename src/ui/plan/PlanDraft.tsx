@@ -567,6 +567,14 @@ function MealTools(props: {
             />
             {t('review.mealEatenOut')}
           </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={meal.byPortion === true}
+              onChange={(e) => change((ts) => editMeal(ts, ti, mi, (x) => ({ ...x, byPortion: e.target.checked })))}
+            />
+            {t('review.mealByPortion')}
+          </label>
           <div className="actions">
             <button
               type="button"

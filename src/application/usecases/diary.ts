@@ -6,7 +6,10 @@
  * (CHK-5, DL-90). Removing is a soft delete.
  */
 import {
+  asksProduct,
+  chosenProduct,
   lastChoices,
+  lastProduct,
   loggedQuantity,
   loggedValue,
   mealEntries,
@@ -51,6 +54,9 @@ export interface DayView {
 
 /** How far back Today looks for the option an item's picker starts at (DL-91). */
 const CHOICE_DAYS = 14;
+
+/** How far back one tap looks for the product and amount used last for a part that asks for one (CHK-13). */
+const PRODUCT_DAYS = 60;
 
 /** An option of the day's plan, by keys (DL-31). */
 export interface OptionRef {
@@ -141,17 +147,36 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
     return { nutrients: values.ok ? values.value : {}, foodId: food.id, profileId: profile.id };
   }
 
-  /** New entries for every part of an option, at the plan's amount (or `value` for a single-part option). */
+  /** Live entries of `day` and the days before it, for the product a part was logged with last (CHK-13). */
+  async function recentEntries(r: Repositories, day: DiaryDay): Promise<DiaryEntry[]> {
+    const all: DiaryEntry[] = [];
+    for (let i = 0; i <= PRODUCT_DAYS; i++) all.push(...(await r.diary.listEntries(addDays(day, -i))));
+    return all;
+  }
+
+  /**
+   * New entries for every part of an option, at the plan's amount (or `value` for a single-part option). A part
+   * that asks for a product (CHK-13) gets the product and amount it was logged with last, if any.
+   */
   async function logOption(r: Repositories, day: DiaryDay, found: Required<Found>, value?: number) {
     const { plan, meal, component, option } = found;
     const user = await userId(r);
     const now = clock.now();
     const at = toInstant(now);
+    // A meal eaten by portion asks for no product (owner, DL-96).
+    const asks = (p: OptionPart) => !meal.byPortion && asksProduct(option, p);
+    const recent = option.parts.some(asks) ? await recentEntries(r, day) : [];
     // Another option of a "choose one" item that is already logged is kept: it is an extra on top of the
     // plan, not a swap (owner, DL-81); a swap is untick, then tick.
     for (const [partIndex, part] of option.parts.entries()) {
-      const quantity =
-        value !== undefined && part.quantity.kind === 'amount'
+      const where = { mealKey: meal.key, componentKey: component.key, optionKey: option.key, partIndex };
+      const earlier = asks(part) ? lastProduct(recent, where, part) : undefined;
+      // A product deleted since is not used again.
+      const food = earlier?.foodId ? await r.foods.getFood(earlier.foodId) : undefined;
+      const last = food && !food.deletedAt ? earlier : undefined;
+      const quantity = last
+        ? last.actual.quantity
+        : value !== undefined && part.quantity.kind === 'amount'
           ? ({ kind: 'amount', amount: { kind: 'exact', value }, unit: part.quantity.unit } as const)
           : loggedQuantity(part.quantity);
       const entry: DiaryEntry = {
@@ -171,10 +196,10 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
           optionKey: option.key,
           partIndex,
         },
-        foodName: part.foodText,
+        foodName: last?.foodName ?? part.foodText,
         prescribed: part.quantity,
         actual: { quantity },
-        ...(await nutrition(r, part, quantity)),
+        ...(await nutrition(r, last ?? part, quantity)),
       };
       await r.diary.putEntry(entry);
     }
@@ -248,6 +273,8 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
         const part = found.value.option?.parts[0];
         if (found.value.option?.parts.length !== 1 || part?.quantity.kind !== 'amount') return err('noStepper');
         const [entry] = optionEntries(await r.diary.listEntries(day), ref.componentKey, ref.optionKey);
+        // A product chosen in its own unit is changed from its line, not by − / + (CHK-13).
+        if (entry && chosenProduct(entry, part)) return err('noStepper');
         const next = step(loggedValue(entry), direction, part.quantity);
         if (next === null) {
           if (entry) await remove(r, [entry]);
@@ -397,6 +424,29 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
           ...entry,
           actual: { quantity },
           ...(await nutrition(r, entry, quantity)),
+          updatedAt: toInstant(clock.now()),
+        });
+        return ok(undefined);
+      });
+    },
+
+    /**
+     * The product and amount eaten for a logged part of the plan (CHK-13, DL-95), e.g. for "a portion of fish" or
+     * "up to 100 kcal": the entry takes the food's name and its nutrients for that amount, as a snapshot (NFR-6).
+     * The next tap on the same option starts from it.
+     */
+    async setProduct(day: DiaryDay, entryId: Id, foodId: Id, quantity: Quantity): Promise<Result<void, DiaryProblem>> {
+      if (quantity.kind !== 'amount' || quantityProblems(quantity).length > 0) return err('badAmount');
+      return write(async (r) => {
+        const entry = (await r.diary.listEntries(day)).find((e) => e.id === entryId && !e.deletedAt);
+        if (!entry || entry.kind !== 'planned') return err('notFound');
+        const food = await r.foods.getFood(foodId);
+        if (!food || food.deletedAt) return err('noFood');
+        await r.diary.putEntry({
+          ...entry,
+          foodName: foodName(food),
+          actual: { quantity },
+          ...(await nutrition(r, { foodId }, quantity)),
           updatedAt: toInstant(clock.now()),
         });
         return ok(undefined);

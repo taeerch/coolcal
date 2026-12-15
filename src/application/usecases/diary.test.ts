@@ -430,6 +430,48 @@ describe('foods outside the plan (CHK-4, CHK-5, DL-90)', () => {
     });
   });
 
+  it('CHK-13: the product and amount of "a portion", kept for the next tap; − / + leave it alone', async () => {
+    const { diary, riceId, chickenId } = await withRice();
+    const crackers = opt('breakfast', 'bread', 'crackers');
+    const yesterday = '2027-01-04' as DiaryDay;
+    await diary.toggleOption(yesterday, crackers);
+    const [first] = (await diary.day(yesterday)).entries;
+    expect(first).toMatchObject({ foodName: 'synthetic crackers', actual: { quantity: { kind: 'unquantified' } } });
+    expect(await diary.setProduct(yesterday, first!.id, riceId, grams(100))).toEqual({ ok: true, value: undefined });
+    expect((await diary.day(yesterday)).entries[0]).toMatchObject({
+      foodName: 'אורז לבן, מבושל',
+      foodId: riceId,
+      prescribed: { kind: 'unquantified' },
+      actual: { quantity: grams(100) },
+      nutrients: { energyKcal: 130 },
+    });
+    // One tap the next day starts from it.
+    await diary.toggleOption(day, crackers);
+    expect((await diary.day(day)).entries[0]).toMatchObject({
+      foodName: 'אורז לבן, מבושל',
+      foodId: riceId,
+      actual: { quantity: grams(100) },
+      nutrients: { energyKcal: 130 },
+    });
+    // Refused: no amount, an unplanned entry, an unknown food.
+    const [today] = (await diary.day(day)).entries;
+    expect(await diary.setProduct(day, today!.id, riceId, { kind: 'unquantified' })).toEqual({
+      ok: false,
+      error: 'badAmount',
+    });
+    const unknown = formatUuidV7(1, new Uint8Array(10)) as Id;
+    expect(await diary.setProduct(day, today!.id, unknown, grams(5))).toEqual({ ok: false, error: 'noFood' });
+    await diary.addFood(day, { kind: 'snack' }, riceId, grams(50));
+    const snack = (await diary.day(day)).entries.find((e) => e.kind === 'unplanned');
+    expect(await diary.setProduct(day, snack!.id, riceId, grams(5))).toEqual({ ok: false, error: 'notFound' });
+    // Another product for a part with an amount: − / + no longer apply to it.
+    const chicken = opt('lunch', 'grain', 'chicken');
+    await diary.toggleOption(day, chicken);
+    const logged = (await diary.day(day)).entries.find((e) => e.foodId === chickenId);
+    await diary.setProduct(day, logged!.id, riceId, cups(1));
+    expect(await diary.stepOption(day, chicken, 1)).toEqual({ ok: false, error: 'noStepper' });
+  });
+
   it('CHK-10: the amount can be changed later and the nutrients follow; planned entries are not changed here', async () => {
     const { diary, riceId } = await withRice();
     await diary.addFood(day, { kind: 'meal', mealKey: 'lunch' }, riceId, grams(100));

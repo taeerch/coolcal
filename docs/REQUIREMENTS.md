@@ -116,7 +116,7 @@ Requirement IDs are stable and are referenced by tests and ADRs.
 | PLN-9 | A plan version that has diary entries cannot be hard-deleted. It can only be archived. | M |
 | PLN-16 | **Alternatives added from Today** (owner, DL-91): a food can be added to an item of the plan as a new option, kept in the menu as a new version in force from that day, also on the same item of the other day types. Its amount starts at the amount that matches the item's option in what the item's kind is about (a carb by carbohydrate, a protein by protein, a fat by fat, else calories, DL-92), with the calories shown; the kind is inferred, can be changed, and is kept on the item. A different amount or a food of another kind is allowed and said. It gets a short name, and on Today it lists like the plan's options; the plan screen marks it. | M |
 | PLN-10 | **Day variants:** a plan version can hold more than one day template (e.g. a regular day and a Friday template with different meals). Each template is assigned to weekdays. The checklist uses the template for that diary day's weekday. | M |
-| PLN-11 | **Optional meals:** a meal can be marked optional ("if needed"). Skipping an optional meal is not counted as non-adherence. | M |
+| PLN-11 | **Optional meals:** a meal can be marked optional ("if needed"). Skipping an optional meal is not counted as non-adherence. A meal can also be marked "by portion, no calorie counting" (owner, DL-96): it is left out of the day's calories and macros. | M |
 | PLN-12 | **Quantity kinds:** an option's quantity can be exact (150 g), a count (2 slices, 2 eggs), household units (2 tablespoons), a range (2–3), a minimum (at least 2), "as much as you like" or **unquantified** ("a portion of fish"). Each kind is stored as written; none is converted to a number the dietitian didn't write. | M |
 | PLN-13 | **Item constraints and frequency limits** stored as written, e.g. "up to 100 kcal per item", "(preferably) at least 20 g protein", fat-percentage descriptors ("5%"), "once a week". These are shown as guidance. Per-portion limits are checked against the linked product's values and can be edited (owner, DL-83). Frequency limits can show a count for the current week. | S |
 | PLN-14 | **Composite options:** a single option can combine foods (e.g. "½ cup cottage cheese + vegetables"). Logging it creates entries for every part. | M |
@@ -140,7 +140,7 @@ Requirement IDs are stable and are referenced by tests and ADRs.
 | CHK-10 | Every log action can be reversed right away and edited later. **There is no global "undo last action" button** (owner, 2026-12-14): a checklist item is reversed by tapping it again, a skip or "eaten out" by unticking it, and an entry is edited or deleted from its row. | M |
 | CHK-11 | Logging works fully offline. | M |
 | CHK-12 | A day can be marked "fully logged" so that analytics can tell complete days from incomplete ones. | S |
-| CHK-13 | For unquantified or capped options ("a portion of fish", "up to 100 kcal"), the user enters the actual product and amount when logging. One tap keeps the last amount used. | M |
+| CHK-13 | For unquantified or capped options ("a portion of fish", "up to 100 kcal"), the user enters the actual product and amount when logging. One tap keeps the last amount used. Built as DL-95: the tap logs, then the question opens under the row, the amount starts within the cap; not asked in a meal eaten by portion (DL-96). | M |
 
 ### 4.5 Nutrition data and calculation (NUT)
 

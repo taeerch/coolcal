@@ -113,6 +113,7 @@ export function PlanMenu(props: PlanMenuProps) {
             <h3>
               {meal.name || t('review.mealName')}
               {meal.optional && <span className="muted"> · {t('plan.optionalMeal')}</span>}
+              {meal.byPortion && <span className="muted"> · {t('plan.byPortionMeal')}</span>}
             </h3>
             {props.mealTools?.(mi, meal)}
           </div>

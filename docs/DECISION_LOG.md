@@ -104,6 +104,8 @@
 | [DL-92](#dl-92) | An alternative matched by the kind of part (carb, protein …), listed like the plan's own, the same picker for every item | Product / UX | Decided (owner) |
 | [DL-93](#dl-93) | Calories and macros at the top of Today, with targets as a number or a range | Product / data model | Decided (owner) |
 | [DL-94](#dl-94) | One list for every item, with a search that finds the item's options first and adds new ones | UX | Decided (owner) |
+| [DL-95](#dl-95) | The product and amount of "a portion of" and "up to N kcal" items | Product / UX | Decided |
+| [DL-96](#dl-96) | A meal eaten by portion, with no calorie counting | Product / data model | Decided (owner) |
 
 ---
 
@@ -999,3 +1001,28 @@
 - **Trade-off:** our own list replaces the phone's native one, so it takes room on the screen while open (it closes after a choice). "Just this once" is not offered once the item's portion is logged, since it would turn the portion into an extra.
 - **In one sentence:** "Every item with a choice opens the same list, with a search that shows its own options first and adds new foods as alternatives."
 - **Status:** decided by the owner and built (2026-12-16). **Links:** CHK-16, PLN-16, DL-81, DL-91, DL-92.
+
+<a id="dl-95"></a>
+## DL-95 The product and amount of "a portion of" and "up to N kcal" items
+- **Problem:** an item with no amount ("a portion of fish") or capped by calories ("a dessert up to 100 kcal") is logged with nothing to count: the day's calories read "at least", and the cap is never checked. CHK-13 asks for the product and amount when logging, and one tap that keeps the last amount used.
+- **Options:** (a) ask before logging (a dialog on the tap); (b) log on the tap as now, then ask under the row; (c) keep it as text.
+- **Decision:** (b).
+  - The tap still logs at once (DL-40: no dialog), and the question opens under the row: a search (the user's foods first, then the national database, starting from the item's words), then the amount, with the calories it comes to.
+  - For a capped item the amount starts at the most that stays within the cap; more is allowed, and said in red, on the row too ("over the plan's N kcal"). Otherwise it starts at the food's unit, or 100 g.
+  - "Later" leaves "which product, and how much?" on the row; once saved, the row shows the product and amount with "change".
+  - The next tap on the same option, on any day within 60 days, logs the product and amount saved last, so it is one tap again.
+  - A product other than the plan's, or in another unit, has no − / +: the steps are in the plan's unit and would not fit; it is changed from its line.
+- **Why:** logging stays one tap, which is what the checklist was built around; the question comes when it is fresh, and is asked once per item.
+- **Trade-off:** the entry takes the product's name, so the diary says what was eaten; the plan's own words stay in the plan. Unticking and ticking again on the same day forgets what was saved that day (it was removed).
+- **In one sentence:** "A 'portion of' or 'up to N kcal' item asks which product and how much right after the tap, suggests an amount within the cap, and remembers it for next time."
+- **Status:** decided and built (2026-12-16). **Links:** CHK-13, PLN-13, NUT-4, NFR-6, DL-40, DL-83, DL-96.
+
+<a id="dl-96"></a>
+## DL-96 A meal eaten by portion, with no calorie counting
+- **Problem:** while CHK-13 was being built, the owner said that the Friday meal is not counted in calories: it is eaten by portion as written. Asking for a product there is noise, and its calories would push the day over a target it is not part of.
+- **Options:** (a) a setting per meal in the plan; (b) a setting per day template (all of Friday); (c) read it from the PDF.
+- **Decision:** (a). A meal can be marked "by portion, no calorie counting" in the meal editor (a final plan is edited as a copy, as other meal settings are). In such a meal no item asks for a product, rows show no calories, and the day's calories and macros leave its entries out, with a line under the card naming the meal ("not counted here (by portion)").
+- **Why:** the owner's Friday section lists all meals, most of them the same as in the week, so only one meal is affected, not the whole day; and the PDF wording for it is not known to be steady enough to read.
+- **Trade-off:** a new plan from a new PDF starts without the mark, so it is set again once. Foods added to that meal are left out of the count too.
+- **In one sentence:** "A meal can be marked as eaten by portion, and then nothing in it asks for products or counts toward the day's calories."
+- **Status:** decided by the owner and built (2026-12-16). **Links:** CHK-13, DSH-1, PLN-11, DL-93, DL-95.

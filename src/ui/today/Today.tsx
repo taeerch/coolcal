@@ -7,7 +7,10 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import type { DayView, OptionRef } from '../../application/usecases/diary';
 import {
+  asksProduct,
+  chosenProduct,
   componentUse,
+  kcalCap,
   mealEntries,
   mealState,
   optionEntries,
@@ -23,6 +26,7 @@ import { addDays, type DiaryDay } from '../../domain/shared/diaryDay';
 import { hasStepper, replacesCheckbox } from '../../domain/units/stepper';
 import { useQuery, useServices } from '../app/services';
 import { MacroCard } from './MacroCard';
+import { ProductLine } from './ProductLine';
 import { WaterCard } from './WaterCard';
 import { AddFoodButton, AlternativeStep, OutsideRow, SnacksCard } from './OutsidePlan';
 import type { FoodView } from '../../application/usecases/foods';
@@ -194,6 +198,7 @@ function MealCard({ meal, state, view }: { meal: Meal; state: MealState; view: D
         <h2 id={`meal-${meal.key}`}>
           {meal.name}
           {meal.optional && <span className="muted"> · {t('plan.optionalMeal')}</span>}
+          {meal.byPortion && <span className="muted"> · {t('plan.byPortionMeal')}</span>}
         </h2>
         {label && <span className={`state ${state}`}>{t(label)}</span>}
       </div>
@@ -279,6 +284,7 @@ function ComponentRows({ meal, component, view }: { meal: Meal; component: Compo
           <OptionRow
             option={option}
             view={view}
+            byPortion={meal.byPortion === true}
             done={use.full}
             extra={use.extra.has(option.key)}
             refTo={refOf(option)}
@@ -434,6 +440,8 @@ function OptionRow(props: {
   refTo: OptionRef;
   done: boolean;
   extra: boolean;
+  /** The meal is eaten by portion, with no calorie counting (owner, DL-96) */
+  byPortion: boolean;
   /** The item's picker, next to the option's text (DL-91) */
   picker?: ReactNode;
 }) {
@@ -443,7 +451,12 @@ function OptionRow(props: {
   const logged = optionEntries(view.entries, refTo.componentKey, refTo.optionKey);
   const checked = logged.length > 0;
   const part = option.parts.length === 1 ? option.parts[0] : undefined;
-  const stepper = part !== undefined && hasStepper(part.quantity);
+  // Ticked just now: a part that asks for its product opens the question at once (CHK-13).
+  const [asked, setAsked] = useState(false);
+  const asks = !props.byPortion && option.parts.some((p) => asksProduct(option, p));
+  // A product chosen in its own unit is changed from its line below, not by − / + (CHK-13).
+  const chosen = part !== undefined && logged[0] !== undefined && chosenProduct(logged[0], part);
+  const stepper = part !== undefined && hasStepper(part.quantity) && !chosen;
   const checkbox = !(part && replacesCheckbox(part.quantity));
   const actual = logged[0]?.actual.quantity;
   const loggedText =
@@ -454,7 +467,7 @@ function OptionRow(props: {
   const food = part?.foodText ?? formatOption(option, t, num);
   const rowKcal = logged.map((e) => e.nutrients.energyKcal);
   const kcal =
-    checked && rowKcal.every((v) => typeof v === 'number')
+    checked && !props.byPortion && rowKcal.every((v) => typeof v === 'number')
       ? roundNutrient(
           'energyKcal',
           rowKcal.reduce<number>((a, v) => a + (v ?? 0), 0),
@@ -474,6 +487,12 @@ function OptionRow(props: {
   }
 
   const label = <span className="check-text">{text}</span>;
+  const cap = kcalCap(option);
+  const productParts = logged.flatMap((e) => {
+    const index = e.plan && 'partIndex' in e.plan ? e.plan.partIndex : 0;
+    const p = option.parts[index];
+    return p && asks && asksProduct(option, p) ? [{ entry: e, part: p }] : [];
+  });
 
   return (
     <div
@@ -485,7 +504,10 @@ function OptionRow(props: {
           role="checkbox"
           aria-checked={checked}
           className="check-main"
-          onClick={() => void diary.toggleOption(view.day, refTo)}
+          onClick={() => {
+            setAsked(!checked && asks);
+            void diary.toggleOption(view.day, refTo);
+          }}
         >
           <span className="box" aria-hidden="true">
             {checked ? '✓' : ''}
@@ -524,7 +546,13 @@ function OptionRow(props: {
       )}
       {deviates && <span className="muted planned">{t('today.planned', { q: planned })}</span>}
       {kcal !== undefined && <span className="muted planned">{t('today.rowKcal', { kcal: num(kcal) })}</span>}
+      {cap !== undefined && kcal !== undefined && kcal > cap && (
+        <span className="deviation planned">{t('today.product.overCap', { kcal: num(cap) })}</span>
+      )}
       {props.extra && <span className="extra-note planned">{t('today.extra')}</span>}
+      {productParts.map(({ entry, part: p }) => (
+        <ProductLine key={entry.id} day={view.day} entry={entry} option={option} part={p} autoOpen={asked} />
+      ))}
     </div>
   );
 }

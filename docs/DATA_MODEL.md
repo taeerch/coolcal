@@ -112,7 +112,7 @@ Embedded inside `PlanVersion`:
 
 ```ts
 interface DayTemplate { key: string; name: string; weekdays: number[]; meals: Meal[] }   // PLN-10
-interface Meal { key: string; name: string; optional: boolean; allowEatenOut: boolean; components: Component[] } // PLN-11, CHK-14 (default true for lunch only)
+interface Meal { key: string; name: string; optional: boolean; allowEatenOut: boolean; byPortion?: boolean; components: Component[] } // PLN-11, CHK-14 (default true for lunch only); byPortion: no calorie counting (DL-96)
 interface Component {
   key: string; label?: string;
   category?: 'protein' | 'carb' | 'fat' | 'vegetable' | 'dairy' | 'drink' | 'other';    // inferred, editable

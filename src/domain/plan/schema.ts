@@ -89,6 +89,7 @@ const mealSchema = z.strictObject({
   name: text(200),
   optional: z.boolean(),
   allowEatenOut: z.boolean(),
+  byPortion: z.boolean().optional(),
   components: z.array(componentSchema).max(50),
 });
 
