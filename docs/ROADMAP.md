@@ -9,7 +9,7 @@ Status: **Draft for review.** Phases follow the project brief. Each phase ends w
 | **3. System design** | Design before code | ARCHITECTURE.md (C4 context/container/component), DATA_MODEL.md (ERD, constraints, versioning, time rules), finalised THREAT_MODEL, TESTING.md, ADRs | Owner reviews the data model; every MVP requirement traces to a component | **Done (2026-12-14).** [ARCHITECTURE](ARCHITECTURE.md) (incl. traceability), [DATA_MODEL](DATA_MODEL.md) (approved by the owner, with two additions: CHK-14, DL-38), [TESTING](TESTING.md), THREAT_MODEL updated, ADRs 0006–0008. |
 | **4. UX/UI** | Fast mobile flows | User flows, low-fi wireframes for 5 screens, component inventory, accessibility checklist | Wireframe walk-through: an on-plan day logged in ≤ 15 taps | **Draft done (2026-12-14):** [UX.md](UX.md) + clickable prototype (6 screens). Walkthrough: **10 taps** with a ✓ checklist. Owner decisions: no "complete meal", charts left → right. Waiting for the owner's final look at the prototype. |
 | **5. Project init** | Repeatable dev setup | Git repo (outside OneDrive), Vite + TS + PWA skeleton, lint/format/test, CI, gitleaks, `_headers`, deploy preview | CI green on an empty app; deploys to HTTPS; installs to the Home Screen | **Done (2026-12-14).** CI green (checks + full-history secret scan); deployed to https://coolcal.taeerc.workers.dev with all security headers; works offline; installed on the owner's iPhone. See [DEPLOYMENT](DEPLOYMENT.md). |
-| **6. MVP build** | Incremental features (order below) | Working app | Each increment: tests pass, docs updated, CHANGELOG entry | **In progress.** Part 1 (domain core), part 2 (on-device storage, onboarding, settings) and part 3 (encrypted backup/restore, delete-all, backup reminder) done 2026-12-15; the iPhone share/restore check is pending (DL-61). |
+| **6. MVP build** | Incremental features (order below) | Working app | Each increment: tests pass, docs updated, CHANGELOG entry | **In progress.** Part 1 (domain core), part 2 (on-device storage, onboarding, settings) part 3 (encrypted backup/restore, delete-all, backup reminder) and part 4 (plan model) done 2026-12-15; the iPhone share/restore check is pending (DL-61). Next: part 5, PDF import (DL-65). |
 | **7. Verify & harden** | Prove quality | Test report, security review, on-device checklist, restore drill | All `M` acceptance criteria pass; no open High findings | Not started |
 | **8. Deploy** | Daily use | Production deploy, installation on the iPhone, DEPLOYMENT.md with recovery steps | Two weeks of real use with no data issues | Not started |
 | **9. Portfolio** | Present the work | Polished README, diagrams, synthetic screenshots, lessons learned | Repo scan shows no personal data | Not started |
@@ -19,19 +19,20 @@ Status: **Draft for review.** Phases follow the project brief. Each phase ends w
 Changes from the suggested order, with reasons:
 - **Backup moves from last to step 3.** iOS storage durability is risk R1. Real data must never exist without a way to back it up.
 - **The nutrition catalogue moves before the checklist.** The checklist needs nutrient snapshots at log time. Building it without them would mean rewriting entries later.
-- **PDF import stays late.** It is high-uncertainty and needs the plan editor it pre-fills.
+- ~~PDF import stays late.~~ **Superseded (owner, 2026-12-15, DL-65): PDF import moves to step 5.** Getting the real plan from the PDF is the owner's main need; the OCR risk was retired in Phase 2 (ADR 0004). The import review screen is also the plan editor (PLN-1).
+- **The nutrition catalogue moves after the checklist (DL-65).** Entries logged before it have unknown nutrients (DL-50) and totals show "incomplete"; matching a food later can fill in the missing values without changing known ones.
 
 1. Domain core: units, quantities, nutrient math, IDs, diary-day rules (pure TS, heavily unit-tested)
 2. Persistence adapter + schema migrations + **Hebrew-first RTL app shell with English toggle** + profile/preferences/onboarding
 3. **Backup/restore (encrypted) + delete-all + persistent-storage request**
-4. Food catalogue: bundled dataset build script, search, manual label entry, profile versioning
-5. Manual plan editor + plan versioning/activation
-6. Today checklist + daily dashboard
-7. Diary history + daily, weekly and monthly summaries + **share-with-dietitian report (PDF/CSV)**
-8. Body measurements (weekly home scale, bi-weekly seca + waist, per-device trends) + export
-9. Water & coffee
-10. Workout A/B adherence
-11. PDF import: on-device Hebrew OCR + parser + review flow (go/no-go based on the Phase 2 accuracy result)
+4. Plan model: plan versions, day templates, meals, components, options, quantities as written; draft → final validation; activation timeline (PLN-3, PLN-4, PLN-10…PLN-14)
+5. **PDF import:** JPEG page extraction, on-device two-pass OCR (tesseract.js, lazy-loaded), parser into a draft, review screen next to the page image that is also the plan editor, activation (IMP-1…IMP-12, PLN-1, PLN-2)
+6. Today checklist + daily dashboard (nutrients "incomplete" until step 7)
+7. Food catalogue: bundled dataset build script, search, manual label entry, profile versioning, food matching in review (IMP-7), filling missing nutrients of earlier entries
+8. Diary history + daily, weekly and monthly summaries + **share-with-dietitian report (PDF/CSV)**
+9. Body measurements (weekly home scale, bi-weekly seca + waist, per-device trends) + export
+10. Water & coffee
+11. Workout A/B adherence
 12. Polish and accessibility pass
 
 *Measurements moved up (was 10th) because the owner wants bi-weekly tracking from the start, and a measurement history can't be recreated after the fact.*

@@ -34,11 +34,36 @@ function repositories(db: CoolcalDb): Repositories {
         await db.meta.put({ key, value });
       },
     },
+    plans: {
+      getPlan: (id) => db.plans.get(id),
+      putPlan: async (p) => {
+        await db.plans.put(p);
+      },
+      listPlans: () => db.plans.toArray(),
+      getVersion: (id) => db.planVersions.get(id),
+      putVersion: async (v) => {
+        await db.planVersions.put(v);
+      },
+      listVersions: (planId) => db.planVersions.where('planId').equals(planId).sortBy('number'),
+      listActivations: () => db.planActivations.orderBy('effectiveFrom').toArray(),
+      addActivation: async (a) => {
+        await db.planActivations.add(a);
+      },
+    },
   };
 }
 
 export function dexieUnitOfWork(db: CoolcalDb): UnitOfWork {
-  const tables = [db.profile, db.settings, db.goalChanges, db.measurements, db.meta];
+  const tables = [
+    db.profile,
+    db.settings,
+    db.goalChanges,
+    db.measurements,
+    db.meta,
+    db.plans,
+    db.planVersions,
+    db.planActivations,
+  ];
   const repos = repositories(db);
   return {
     read: (work) => db.transaction('r', tables, () => work(repos)),

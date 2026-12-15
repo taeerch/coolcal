@@ -7,6 +7,7 @@ import { err, ok, type Result } from '../shared/result';
 import { isId } from '../shared/id';
 import { isInstant, type Instant } from '../shared/instant';
 import { isDiaryDay } from '../shared/diaryDay';
+import { planActivationSchema, planSchema, planVersionSchema } from '../plan/schema';
 
 /** Every store and its primary key (DATA_MODEL §5). The Dexie schema must match this list (tested). */
 export const STORES = {
@@ -115,6 +116,9 @@ const RECORD_SCHEMAS: Partial<Record<StoreName, z.ZodType>> = {
     note: z.string().max(2000).optional(),
   }),
   meta: z.strictObject({ key: z.enum(['userId']), value: z.string().max(200) }),
+  plans: planSchema,
+  planVersions: planVersionSchema,
+  planActivations: planActivationSchema,
 };
 
 /** Stores whose features are not built yet accept plain objects that carry their primary key. */

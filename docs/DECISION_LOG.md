@@ -74,6 +74,7 @@
 | [DL-62](#dl-62) | A backup file is untrusted input | Security | Decided |
 | [DL-63](#dl-63) | What "delete all data" deletes | Data / privacy | Decided |
 | [DL-64](#dl-64) | Screenshots of an old version (a leftover test browser) | Tooling / process | Solved |
+| [DL-65](#dl-65) | PDF import moves from last to right after backup | Planning / product | Decided (owner priority) |
 
 ---
 
@@ -525,7 +526,9 @@
   - The failing state lasted for several runs and then cleared, without any change to code or settings. The test environment (jsdom or node) and the worker pool (forks or threads) made no difference.
   - Twice, it cleared right after a `vite preview` server, started in the background from the same shell, was stopped. With a fresh preview running the tests still passed, so the server alone is not the cause. This is a correlation, not a proven cause.
   - Not seen in CI, which starts clean and runs no background servers.
-- **What to do for now:** do not run `vite preview` in the background while running tests. If every file fails at the first `describe`, run again and record whether a background server was running. Revisit with the next Vitest release, or report upstream with a reproduction.
+  - Later the same day it happened again with **no** background server or other Node process running, so the preview server is not the trigger. Deleting Vitest's only remaining cache file (`results.json`) did not help. Removing a recent `vite.config.ts` change did not matter either: the tests passed both with and without it a minute later. The pattern that held every time: a failing state appears by itself, lasts a few minutes, and clears by itself.
+  - **Where it breaks (verified in Vitest's code):** `describe` reads `runner.config` from a module-level variable that the runner fills in before each file. In the failing state it is empty, so the test file was given a **second instance** of the Vitest module. Most failures came right after new test files were written. The working directory is the same in passing and failing runs (`C:\dev\coolcal`), so a drive-letter case mismatch is ruled out. Why a second instance is loaded is still unknown.
+- **What to do for now:** if every file fails at the first `describe` with this error, wait a minute and run again; record the time and what was running. It does not indicate a problem in the app's code. Revisit with the next Vitest release, or report upstream with a reproduction.
 - **Status:** first cause solved (2026-12-15); second trigger **open**, watching.
 
 <a id="dl-54"></a>
@@ -639,3 +642,16 @@
 - **Decision:** stop the leftover test browsers (only the ones started for screenshots) before taking new ones, and check that the loaded script is the one just built.
 - **In one sentence:** "Before trusting a screenshot, check that it shows the version just built."
 - **Status:** solved (2026-12-15). Related: DL-53 (another leftover background process).
+
+<a id="dl-65"></a>
+## DL-65 PDF import moves from last to right after backup
+- **Problem:** the owner's main need is to upload the dietitian's PDF and get a ready plan, not to build one by hand (owner, 2026-12-15). The ROADMAP had import as step 11 of 12, after a manual editor, the checklist, history, body, water and workouts, so the main feature would arrive last.
+- **Options:**
+  - (a) keep the order: catalogue → manual editor → checklist → … → import;
+  - (b) plans → **import** (OCR, parser, review screen that is also the editor) → **Today checklist** → catalogue → the rest;
+  - (c) catalogue first, then import, so foods can be matched during the first review.
+- **Decision:** (b). New order: 4 plan model and storage; 5 PDF import with review (PLN-1: the review screen is the editor, so manual editing comes with it); 6 Today checklist; 7 food catalogue and matching (IMP-7); then history and report, body, water and coffee, workouts, polish.
+- **Why:** it is the shortest path to daily use of the real plan. The risky part (OCR) was already measured in Phase 2: 37/37 numbers, 2.5 s on the iPhone (ADR 0004). Unknown nutrients are already a supported state (DL-50), so the checklist can work before the catalogue.
+- **Trade-off:** entries logged before the catalogue exists have no calories or macros; daily totals show "incomplete" until then. When a food is matched later, the app can offer to fill in the missing values for earlier entries. This only fills unknown values and never changes known ones, so history stays trustworthy (DL-10). The parser is tuned to one dietitian's layout (R3); anything it misreads is fixed on the review screen.
+- **In one sentence:** "The feature the owner needs most, PDF to a ready plan, was scheduled last, so it moved up, and calories join a little later."
+- **Status:** decided (2026-12-15, owner priority). Supersedes the "PDF import stays late" line in the ROADMAP and the "plan editor is built first" consequence of ADR 0004 (the editor is now the review screen, built together with import). **Links:** IMP-1…IMP-12, PLN-1, ADR 0004, DL-2.

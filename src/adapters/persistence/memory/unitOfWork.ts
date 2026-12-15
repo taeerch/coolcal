@@ -6,6 +6,7 @@
 import type { DataStore, Repositories, UnitOfWork } from '../../../application/ports';
 import type { GoalChange, Settings, UserProfile } from '../../../domain/profile/profile';
 import type { Measurement } from '../../../domain/body/measurement';
+import type { Plan, PlanActivation, PlanVersion } from '../../../domain/plan/plan';
 import { STORES, STORE_NAMES, type StoreDump, type StoreName } from '../../../domain/backup/backup';
 
 type State = Record<StoreName, Map<string, unknown>>;
@@ -57,6 +58,20 @@ export function memoryStorage(): MemoryStorage {
       meta: {
         get: async (k) => (s.meta.get(k) as { value: string } | undefined)?.value,
         put: async (key, value) => put('meta', { key, value }),
+      },
+      plans: {
+        getPlan: async (id) => all<Plan>('plans').find((p) => p.id === id),
+        putPlan: async (p) => put('plans', p),
+        listPlans: async () => all<Plan>('plans'),
+        getVersion: async (id) => all<PlanVersion>('planVersions').find((v) => v.id === id),
+        putVersion: async (v) => put('planVersions', v),
+        listVersions: async (planId) =>
+          all<PlanVersion>('planVersions')
+            .filter((v) => v.planId === planId)
+            .sort((a, b) => a.number - b.number),
+        listActivations: async () =>
+          all<PlanActivation>('planActivations').sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom)),
+        addActivation: async (a) => add('planActivations', a),
       },
     };
   };

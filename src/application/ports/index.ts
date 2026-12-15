@@ -5,6 +5,7 @@
 import type { Id } from '../../domain/shared/id';
 import type { GoalChange, Settings, UserProfile } from '../../domain/profile/profile';
 import type { Measurement } from '../../domain/body/measurement';
+import type { Plan, PlanActivation, PlanVersion } from '../../domain/plan/plan';
 import type { StoreDump } from '../../domain/backup/backup';
 import type { EncryptedEnvelope } from '../../domain/backup/envelope';
 import type { Result } from '../../domain/shared/result';
@@ -58,12 +59,25 @@ export interface MetaRepository {
 }
 export type MetaKey = 'userId';
 
+/** Plans, their versions and the activation timeline (PLN-1…PLN-6). */
+export interface PlanRepository {
+  getPlan(id: Id): Promise<Plan | undefined>;
+  putPlan(plan: Plan): Promise<void>;
+  listPlans(): Promise<Plan[]>;
+  getVersion(id: Id): Promise<PlanVersion | undefined>;
+  putVersion(version: PlanVersion): Promise<void>;
+  listVersions(planId: Id): Promise<PlanVersion[]>;
+  listActivations(): Promise<PlanActivation[]>;
+  addActivation(activation: PlanActivation): Promise<void>;
+}
+
 export interface Repositories {
   readonly profile: ProfileRepository;
   readonly settings: SettingsRepository;
   readonly goals: GoalChangeRepository;
   readonly measurements: MeasurementRepository;
   readonly meta: MetaRepository;
+  readonly plans: PlanRepository;
 }
 
 /**

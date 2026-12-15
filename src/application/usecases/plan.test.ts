@@ -1,0 +1,127 @@
+// Plan use cases with in-memory storage (PLN-1…PLN-6, IMP-6). Synthetic plan content only.
+import { describe, expect, it, vi } from 'vitest';
+import { memoryStorage } from '../../adapters/persistence/memory/unitOfWork';
+import type { DayTemplate } from '../../domain/plan/plan';
+import type { DiaryDay } from '../../domain/shared/diaryDay';
+import { formatUuidV7 } from '../../domain/shared/id';
+import { ChangeBus } from '../changes';
+import type { Clock } from '../ports';
+import { planUseCases, type DraftInput } from './plan';
+import { profileUseCases } from './profile';
+
+async function setup() {
+  // 2027-01-05 is a Tuesday.
+  const clock: Clock = { now: () => new Date('2027-01-05T08:00:00Z'), utcOffsetMinutes: () => 120 };
+  let n = 0;
+  const ids = { next: () => formatUuidV7(1_700_000_000_000 + n++, new Uint8Array(10)) };
+  const { uow } = memoryStorage();
+  const bus = new ChangeBus();
+  const storage = { status: async () => ({ persisted: true }), request: async () => true };
+  const profile = profileUseCases({ uow, clock, ids, storage, bus });
+  await profile.completeOnboarding({ units: 'metric', locale: 'he', weightDevice: 'homeScale', goal: 'cut' });
+  return { plans: planUseCases({ uow, clock, ids, bus }), bus };
+}
+
+const template = (key: string, weekdays: number[], foodText = 'synthetic oats'): DayTemplate => ({
+  key,
+  name: key,
+  weekdays,
+  meals: [
+    {
+      key: 'breakfast',
+      name: 'Breakfast',
+      optional: false,
+      allowEatenOut: false,
+      components: [
+        {
+          key: 'c1',
+          selection: { kind: 'chooseOne' },
+          options: [
+            {
+              key: 'o1',
+              parts: [
+                { foodText, quantity: { kind: 'amount', amount: { kind: 'exact', value: 40 }, unit: { kind: 'g' } } },
+              ],
+              constraints: [],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+});
+
+const draft = (overrides: Partial<DraftInput> = {}): DraftInput => ({
+  name: 'Synthetic plan',
+  source: { kind: 'import', ocrEngineVersion: 'tesseract.js 7.0.0' },
+  instructions: ['synthetic instruction'],
+  dayTemplates: [template('regular', [0, 1, 2, 3, 4, 6]), template('friday', [5])],
+  ...overrides,
+});
+
+describe('plan use cases', () => {
+  it('IMP-3 → PLN-4: an imported draft, once activated, is the plan for today', async () => {
+    const { plans } = await setup();
+    expect(await plans.forDay()).toBeNull();
+    const versionId = await plans.createDraft(draft());
+    expect((await plans.drafts()).map((d) => d.version.id)).toEqual([versionId]);
+
+    expect(await plans.activate(versionId)).toEqual({ ok: true, value: undefined });
+    const today = await plans.forDay();
+    expect(today?.day).toBe('2027-01-05');
+    expect(today?.version.status).toBe('final');
+    expect(today?.template?.key).toBe('regular');
+    expect((await plans.forDay('2027-01-08' as DiaryDay))?.template?.key).toBe('friday');
+    expect(await plans.drafts()).toEqual([]);
+  });
+
+  it('IMP-6: a draft with problems cannot be activated, and says where', async () => {
+    const { plans } = await setup();
+    const versionId = await plans.createDraft(draft({ dayTemplates: [template('regular', [0, 1, 2, 3, 4, 6], '')] }));
+    const r = await plans.activate(versionId);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error).toEqual([
+      { code: 'emptyFoodText', at: 't0.m0.c0.o0.p0' },
+      { code: 'weekdayNotCovered', at: 'weekday:5' },
+    ]);
+    expect(await plans.forDay()).toBeNull();
+  });
+
+  it('PLN-2/PLN-3: a draft can be edited; a final version cannot', async () => {
+    const { plans } = await setup();
+    const versionId = await plans.createDraft(draft({ dayTemplates: [template('all', [0, 1, 2, 3, 4, 5])] }));
+    const loaded = await plans.getVersion(versionId);
+    if (!loaded) throw new Error('missing');
+    const fixed = { ...loaded.version, dayTemplates: [template('all', [0, 1, 2, 3, 4, 5, 6])] };
+    expect(await plans.saveDraft(fixed, 'Renamed plan')).toEqual({ ok: true, value: undefined });
+    expect((await plans.getVersion(versionId))?.plan.name).toBe('Renamed plan');
+    expect((await plans.activate(versionId)).ok).toBe(true);
+    expect(await plans.saveDraft(fixed)).toEqual({ ok: false, error: 'notDraft' });
+  });
+
+  it('PLN-6: activating a new plan archives the previous one; history keeps the old version', async () => {
+    const { plans } = await setup();
+    const first = await plans.createDraft(draft({ name: 'First' }));
+    await plans.activate(first, '2027-01-01' as DiaryDay);
+    const second = await plans.createDraft(draft({ name: 'Second' }));
+    await plans.activate(second, '2027-01-05' as DiaryDay);
+
+    expect((await plans.forDay('2027-01-04' as DiaryDay))?.plan.name).toBe('First');
+    const now = await plans.forDay('2027-01-05' as DiaryDay);
+    expect(now?.plan.name).toBe('Second');
+    expect((await plans.getVersion(first))?.plan.archivedAt).toBeDefined();
+    expect(now?.plan.archivedAt).toBeUndefined();
+  });
+
+  it('a discarded draft disappears, and announces the change', async () => {
+    const { plans, bus } = await setup();
+    const announced = vi.fn();
+    bus.subscribe(['plan'], announced);
+    const versionId = await plans.createDraft(draft());
+    await plans.discardDraft(versionId);
+    expect(await plans.getVersion(versionId)).toBeUndefined();
+    expect(await plans.drafts()).toEqual([]);
+    expect(announced).toHaveBeenCalledTimes(2);
+  });
+});

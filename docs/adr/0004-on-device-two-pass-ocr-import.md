@@ -34,6 +34,6 @@ Measured results (details in [research/phase2-ocr.md](../research/phase2-ocr.md)
 - Adds tesseract.js (Apache-2.0) as a lazy-loaded runtime dependency.
 
 ## Consequences
-- The plan editor is still built first. Import pre-fills it (DL-2).
+- ~~The plan editor is still built first.~~ Revised 2026-12-15 (DL-65): import and the editor are built together; the review screen is the editor (PLN-1).
 - A synthetic image-only fixture is needed in the repository for CI.
 - Revisit if the dietitian's format changes, or if the owner opts into cloud extraction later.

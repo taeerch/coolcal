@@ -115,6 +115,40 @@ describe.each(adapters)('UnitOfWork contract: %s', (_name, make) => {
     expect(await uow.read((r) => r.profile.get())).toEqual(profile);
   });
 
+  it('plans: versions by plan in number order, activations by date', async () => {
+    const uow = make();
+    const plan = { ...meta(30), name: 'synthetic' };
+    const version = (n: number, num: number) => ({
+      ...meta(n),
+      planId: id(30),
+      number: num,
+      status: 'draft' as const,
+      source: { kind: 'manual' as const },
+      instructions: [],
+      targets: {},
+      dayTemplates: [],
+    });
+    const activation = (n: number, day: string) => ({
+      ...meta(n),
+      planVersionId: id(31),
+      effectiveFrom: day as DiaryDay,
+    });
+    await uow.write(async (r) => {
+      await r.plans.putPlan(plan);
+      await r.plans.putVersion(version(32, 2));
+      await r.plans.putVersion(version(31, 1));
+      await r.plans.addActivation(activation(41, '2027-02-01'));
+      await r.plans.addActivation(activation(40, '2027-01-01'));
+    });
+    const got = await uow.read(async (r) => ({
+      plan: await r.plans.getPlan(id(30)),
+      versions: (await r.plans.listVersions(id(30))).map((v) => v.number),
+      other: await r.plans.listVersions(id(99)),
+      days: (await r.plans.listActivations()).map((a) => a.effectiveFrom),
+    }));
+    expect(got).toEqual({ plan, versions: [1, 2], other: [], days: ['2027-01-01', '2027-02-01'] });
+  });
+
   it('a read transaction refuses to write', async () => {
     const uow = make();
     await expect(uow.read((r) => r.profile.put(profile))).rejects.toThrow();
