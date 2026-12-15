@@ -5,6 +5,7 @@
 import type { Quantity } from '../units/quantity';
 import type {
   Component,
+  ComponentCategory,
   Confidence,
   DayTemplate,
   Meal,
@@ -283,12 +284,14 @@ const optionsContent = (c: Component) => JSON.stringify(c.options.map(content));
 
 /**
  * Adds an option at the end of an item (by keys) and of the same item on the other day types: in a meal of the
- * same name, with the same options. undefined: the item is not there.
+ * same name, with the same options. `category`: the kind of part the item is, set on it too (DL-92).
+ * undefined: the item is not there.
  */
 export function addAlternative(
   ts: readonly DayTemplate[],
   where: { readonly templateKey: string; readonly mealKey: string; readonly componentKey: string },
   option: PlanOption,
+  category?: ComponentCategory,
 ): DayTemplate[] | undefined {
   const template = ts.find((x) => x.key === where.templateKey);
   const meal = template?.meals.find((m) => m.key === where.mealKey);
@@ -308,7 +311,7 @@ export function addAlternative(
           const match = here ? c.key === where.componentKey : optionsContent(c) === same;
           if (!match || added || c.options.some((o) => o.key === option.key)) return c;
           added = true;
-          return { ...c, options: [...c.options, option] };
+          return { ...c, options: [...c.options, option], ...(category && { category }) };
         }),
       };
     }),

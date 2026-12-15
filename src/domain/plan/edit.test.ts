@@ -143,6 +143,18 @@ describe('twins on other day types (DL-78), separate parts (DL-79), red marks (D
     expect(foods(1, 0, 1)).toEqual(['rice', 'pasta', 'quinoa']); // Friday's lunch has the same item
     expect(foods(1, 0, 0)).toEqual(['bread']);
     expect(foods(0, 1, 0)).toEqual(['soup']);
+    // DL-92: the kind of part, when given, is set on the item and its twin.
+    const typed = addAlternative(
+      week(),
+      { templateKey: 'regular', mealKey: 'r1', componentKey: 'r1c0' },
+      quinoa,
+      'carb',
+    )!;
+    expect([typed[0]!.meals[0]!.components[0]!.category, typed[1]!.meals[0]!.components[1]!.category]).toEqual([
+      'carb',
+      'carb',
+    ]);
+    expect(ts[0]!.meals[0]!.components[0]!.category).toBeUndefined();
     // A different item on the other day: only here.
     const soup = addAlternative(week(), { templateKey: 'regular', mealKey: 'r2', componentKey: 'r2c0' }, quinoa)!;
     expect(soup[1]!.meals[1]!.components[0]!.options).toHaveLength(1);

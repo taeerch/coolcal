@@ -234,20 +234,19 @@ function MealCard({ meal, state, view }: { meal: Meal; state: MealState; view: D
 }
 
 /**
- * A "choose one" item with several options is one row with a picker (owner, DL-91): the option chosen last
- * comes first, and the list holds the plan's options and the user's alternatives. Once something is logged, the
- * logged rows are shown; "change or add" opens the full list for a swap or an extra (DL-81). Other items list
- * all their options.
+ * Every item is one row with a picker, the same for all (owner, DL-91, DL-92): the option chosen last comes
+ * first, and the list holds the plan's options and the user's alternatives alike. Once something is logged, the
+ * logged rows are shown; "swap or add" opens the full list for a swap or an extra (DL-81).
  */
 function ComponentRows({ meal, component, view }: { meal: Meal; component: Component; view: DayView }) {
-  const { t } = useI18n();
+  const { t, num } = useI18n();
   // Once the item's portion is logged, its other options are greyed: still there for an extra (owner, DL-81).
   const use = componentUse(component, mealEntries(view.entries, meal.key));
   const instead = substitutions(view.entries, meal.key, component.key);
   const [expanded, setExpanded] = useState(false);
   const remembered = view.lastChoices.get(`${meal.key}/${component.key}`);
   const [picked, setPicked] = useState<string | undefined>(undefined);
-  const picker = component.selection.kind === 'chooseOne' && component.options.length > 1;
+  const several = component.options.length > 1;
   const logged = component.options.filter((o) => optionEntries(view.entries, component.key, o.key).length > 0);
   const nothing = logged.length === 0 && instead.length === 0;
   const selected =
@@ -268,7 +267,7 @@ function ComponentRows({ meal, component, view }: { meal: Meal; component: Compo
   );
 
   let rows: ReactNode;
-  if (!picker || expanded) {
+  if (expanded) {
     rows = component.options.map((option, i) => (
       <div key={option.key}>
         {i > 0 && <p className="or-line">{t('plan.or')}</p>}
@@ -279,7 +278,7 @@ function ComponentRows({ meal, component, view }: { meal: Meal; component: Compo
     rows = row(
       selected,
       <OptionPicker
-        label={component.label ?? meal.name}
+        label={component.label ?? formatOption(selected, t, num)}
         options={component.options}
         value={selected.key}
         onChange={setPicked}
@@ -301,7 +300,7 @@ function ComponentRows({ meal, component, view }: { meal: Meal; component: Compo
         </ul>
       )}
       <div className="item-links">
-        {picker && (expanded || !nothing) && (
+        {several && (expanded || !nothing) && (
           <button type="button" className="link-button small-print" onClick={() => setExpanded(!expanded)}>
             {expanded ? t('today.pick.collapse') : t('today.pick.expand')}
           </button>
@@ -340,7 +339,6 @@ function OptionPicker(props: {
         {props.options.map((o) => (
           <option key={o.key} value={o.key}>
             {formatOption(o, t, num)}
-            {o.addedOn ? ` · ${t('today.addedByYou')}` : ''}
           </option>
         ))}
       </select>
@@ -393,17 +391,7 @@ function OptionRow(props: {
     );
   }
 
-  const label = (
-    <span className="check-text">
-      {text}
-      {option.addedOn && (
-        <>
-          {' '}
-          <span className="muted">· {t('today.addedByYou')}</span>
-        </>
-      )}
-    </span>
-  );
+  const label = <span className="check-text">{text}</span>;
 
   return (
     <div

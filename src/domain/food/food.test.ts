@@ -4,17 +4,13 @@ import { describe, expect, it } from 'vitest';
 import type { Id } from '../shared/id';
 import type { Instant } from '../shared/instant';
 import type { Quantity } from '../units/quantity';
-import type { PlanOption } from '../plan/plan';
-import type { DiaryDay } from '../shared/diaryDay';
 import {
   amountInBasis,
-  calorieReference,
   checkConstraint,
   labelInputOf,
   labelProblems,
   nutrientsOf,
   optionNutrients,
-  sameCalories,
   sameUnitWord,
   servingFor,
   tokensOf,
@@ -204,47 +200,5 @@ describe('one portion and the plan limits (DL-83)', () => {
     expect(checkConstraint(protein, { kcal: 140, protein: 15, complete: true })).toBe('under');
     expect(checkConstraint(protein, { kcal: 140, protein: 15, complete: false })).toBe('unknown');
     expect(checkConstraint({ kind: 'text', text: 'x' }, { kcal: 0, protein: 0, complete: true })).toBeNull();
-  });
-});
-
-describe('an alternative of the same calories (owner, DL-91)', () => {
-  const profiles = new Map([
-    [drink.foodId, drink],
-    [powder.foodId, powder],
-  ]);
-  const option = (key: string, foodId: Id | undefined, quantity: Quantity, cap?: number): PlanOption => ({
-    key,
-    parts: [{ foodText: key, quantity, ...(foodId ? { foodId } : {}) }],
-    constraints: cap ? [{ kind: 'maxKcalPerItem', kcal: cap }] : [],
-  });
-  const grams = (n: number): Quantity => ({ kind: 'amount', amount: { kind: 'exact', value: n }, unit: { kind: 'g' } });
-
-  it('measures against the first option with known calories, else the item\'s "up to N kcal"', () => {
-    const unlinked = option('plain', undefined, grams(100));
-    const bottle = option('bottle', drink.foodId, amount(1, piece('בקבוק')));
-    expect(calorieReference([unlinked, bottle], profiles)).toEqual({ optionKey: 'bottle', kcal: 140, capped: false });
-    const capped = option('capped', undefined, grams(50), 100);
-    expect(calorieReference([unlinked, capped], profiles)).toEqual({ optionKey: 'capped', kcal: 100, capped: true });
-    expect(calorieReference([unlinked], profiles)).toBeUndefined();
-    // The user's own alternatives come after the plan's options, cap included.
-    const mine = { ...bottle, key: 'mine', addedOn: '2027-01-05' as DiaryDay };
-    expect(calorieReference([capped, mine], profiles)).toMatchObject({ optionKey: 'capped' });
-    expect(calorieReference([unlinked, mine], profiles)).toMatchObject({ optionKey: 'mine', kcal: 140 });
-  });
-
-  it('gives the amount with those calories, in grams or ml, in steps of 5 (of 1 under 20)', () => {
-    expect(sameCalories(powder, 190)).toEqual(grams(50));
-    expect(sameCalories(powder, 180)).toEqual(grams(45)); // 47.4 g
-    expect(sameCalories(powder, 30)).toEqual(grams(8)); // 7.9 g
-    expect(sameCalories(powder, 209, true)).toEqual(grams(55)); // 55.0 g: within "up to 209 kcal"
-    expect(sameCalories(powder, 208, true)).toEqual(grams(50)); // 54.7 g rounds down, not up to 55
-    expect(sameCalories(powder, 30, true)).toEqual(grams(7));
-    expect(sameCalories(drink, 140)).toEqual({
-      kind: 'amount',
-      amount: { kind: 'exact', value: 250 },
-      unit: { kind: 'ml' },
-    });
-    expect(sameCalories({ ...powder, nutrients: { energyKcal: null } }, 100)).toBeUndefined();
-    expect(sameCalories(powder, 0)).toBeUndefined();
   });
 });

@@ -7,6 +7,7 @@ import {
   duplicateVersion,
   finalizeProblems,
   templateFor,
+  type ComponentCategory,
   type DayTemplate,
   type Plan,
   type PlanProblem,
@@ -242,6 +243,10 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
       readonly componentKey: string;
       readonly foodId: Id;
       readonly quantity: Quantity;
+      /** The name in the menu; default the food's name */
+      readonly foodText?: string;
+      /** The kind of part the item is (carb, protein …), kept on the item (DL-92) */
+      readonly category?: ComponentCategory;
     }): Promise<Result<{ optionKey: string }, AlternativeProblem>> {
       if (quantityProblems(input.quantity).length > 0) return err('badAmount');
       const result = await uow.write(async (r): Promise<Result<{ optionKey: string }, AlternativeProblem>> => {
@@ -254,12 +259,12 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
         if (!food || food.deletedAt) return err('noFood');
         const option: PlanOption = {
           key: ids.next(),
-          parts: [{ foodText: foodName(food), foodId: food.id, quantity: input.quantity }],
+          parts: [{ foodText: input.foodText?.trim() || foodName(food), foodId: food.id, quantity: input.quantity }],
           constraints: [],
           addedOn: input.day,
         };
         const where = { templateKey: inForce.template.key, mealKey: input.mealKey, componentKey: input.componentKey };
-        const templates = addAlternative(inForce.version.dayTemplates, where, option);
+        const templates = addAlternative(inForce.version.dayTemplates, where, option, input.category);
         if (!templates) return err('notInPlan');
         const at = now();
         const versions = await r.plans.listVersions(inForce.version.planId);
@@ -275,7 +280,7 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
           effectiveFrom: input.day,
         });
         for (const draft of versions.filter((v) => v.status === 'draft' && !v.deletedAt)) {
-          const edited = addAlternative(draft.dayTemplates, where, option);
+          const edited = addAlternative(draft.dayTemplates, where, option, input.category);
           if (edited) await r.plans.putVersion({ ...draft, dayTemplates: edited, updatedAt: at });
         }
         return ok({ optionKey: option.key });

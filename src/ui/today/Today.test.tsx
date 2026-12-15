@@ -167,11 +167,17 @@ async function renderToday(withPlan = true, fishLabel = false) {
 
 const meal = (name: string) => screen.getByRole('region', { name }) as HTMLElement;
 const box = (name: string | RegExp) => screen.getByRole('checkbox', { name });
-/** Chooses an option in a "choose one" item's picker (DL-91). */
+/** The picker of the item that has this option (DL-91). */
+const pickerWith = (mealName: string, option: string) => {
+  const selects = within(meal(mealName)).getAllByRole('combobox', { name: /בחירת אפשרות/ }) as HTMLSelectElement[];
+  const select = selects.find((x) => [...x.options].some((o) => o.textContent?.startsWith(option)));
+  if (!select) throw new Error(`no picker with ${option}`);
+  return select;
+};
+/** Chooses an option in its item's picker (DL-91). */
 const pick = (mealName: string, option: string) => {
-  const select = within(meal(mealName)).getByRole('combobox', { name: /בחירת אפשרות/ }) as HTMLSelectElement;
+  const select = pickerWith(mealName, option);
   const value = [...select.options].find((o) => o.textContent?.startsWith(option))?.value;
-  if (value === undefined) throw new Error(`no option ${option}`);
   fireEvent.change(select, { target: { value } });
 };
 const showAll = (mealName: string) =>
@@ -183,14 +189,18 @@ describe('Today checklist', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'היום' })).toBeTruthy();
     expect(screen.getByText('סומנו ⁨0⁩ מתוך ⁨2⁩ ארוחות')).toBeTruthy();
 
-    // DL-91: a "choose one" item is one row with a picker; its first option to start with.
+    // DL-91, DL-92: every item is one row with a picker, the same for all; its first option to start with.
     expect(screen.queryByRole('checkbox', { name: 'קרקרים' })).toBeNull();
-    const select = within(meal('ארוחת בוקר')).getByRole('combobox', { name: /בחירת אפשרות/ }) as HTMLSelectElement;
-    expect([...select.options].map((o) => o.textContent)).toEqual(['2 פרוסות לחם מלא', 'קרקרים']);
+    const pickers = within(meal('ארוחת בוקר')).getAllByRole('combobox') as HTMLSelectElement[];
+    expect(pickers.map((p) => [...p.options].map((o) => o.textContent))).toEqual([
+      ['2 פרוסות לחם מלא', 'קרקרים'],
+      ['ירקות (חופשי)'],
+    ]);
+    expect(within(meal('ארוחת בוקר')).getAllByText('אפשרויות (⁨2⁩) ▾')).toHaveLength(1);
     fireEvent.click(box('2 פרוסות לחם מלא'));
     await waitFor(() => expect(box('2 פרוסות לחם מלא').getAttribute('aria-checked')).toBe('true'));
     expect(within(meal('ארוחת בוקר')).getByText('חלקי')).toBeTruthy();
-    expect(within(meal('ארוחת בוקר')).queryByRole('combobox')).toBeNull();
+    expect(within(meal('ארוחת בוקר')).getAllByRole('combobox')).toHaveLength(1); // only the vegetables'
 
     // DL-81: the item's portion is ticked; its other option is greyed, and a tap on it is an extra.
     showAll('ארוחת בוקר');
@@ -381,7 +391,7 @@ describe('foods outside the plan on Today (CHK-4, CHK-5, DL-90)', () => {
     // No option of the item has calories: the amount is typed by hand (DL-91), starting at a known unit.
     expect(((await within(panel()).findByLabelText('כמות')) as HTMLInputElement).value).toBe('1 כוס');
     expect(within(panel()).getByText(/עוד אין קלוריות ידועות/)).toBeTruthy();
-    expect(within(panel()).getByText('בערך ⁨208⁩ קלוריות')).toBeTruthy();
+    expect(within(panel()).getByText('בכמות הזו: ⁨⁨208⁩ קלוריות⁩')).toBeTruthy();
     fireEvent.change(within(panel()).getByLabelText('כמות'), { target: { value: '2 כפות' } });
     expect(within(panel()).getByText(/אי אפשר לחשב/)).toBeTruthy();
     fireEvent.change(within(panel()).getByLabelText('כמות'), { target: { value: '200 גרם' } });
@@ -395,38 +405,55 @@ describe('foods outside the plan on Today (CHK-4, CHK-5, DL-90)', () => {
     expect((await plans.forDay())?.version.number).toBe(1); // the menu is unchanged
   });
 
-  it('DL-91: a new alternative starts at the same calories, is kept in the menu and ticked', async () => {
+  it('DL-91/DL-92: an alternative matches the item by its kind, keeps a short name, and lists like the others', async () => {
     const { diary, plans } = await renderToday(true, true);
     const lunch = () => meal('ארוחת צהריים');
     fireEvent.click(within(lunch()).getByRole('button', { name: '+ חלופה חדשה' }));
     const panel = () => within(lunch()).getByRole('group', { name: 'חלופה חדשה לחלק הזה' });
     fireEvent.change(within(panel()).getByLabelText('חיפוש מזון'), { target: { value: 'אורז מבושל' } });
     fireEvent.click(await within(panel()).findByRole('button', { name: /^אורז לבן, מבושל/ }));
-    // The fish (150 g, 180 kcal) is the item's reference; cooked rice at 130 kcal per 100 g: 138 g → 140 g.
-    expect(((await within(panel()).findByLabelText('כמות')) as HTMLInputElement).value).toBe('140 גרם');
-    expect(within(panel()).getByText('הכמות שווה בקלוריות ל: ⁨150 גרם דג⁩ (⁨180⁩ קלוריות)')).toBeTruthy();
-    expect(within(panel()).getByText('בערך ⁨182⁩ קלוריות')).toBeTruthy();
+    const amount = () => (within(panel()).getByLabelText('כמות') as HTMLInputElement).value;
+    // Rice and fish: no kind is clear, so "other" and calories. The fish (150 g, 180 kcal) is the reference;
+    // cooked rice at 130 kcal per 100 g: 138 g → 140 g.
+    await waitFor(() => expect(amount()).toBe('140 גרם'));
+    expect((within(panel()).getByLabelText('אחר (לפי קלוריות)') as HTMLInputElement).checked).toBe(true);
+    expect(within(panel()).getByText('השוואה ל: ⁨150 גרם דג⁩ (⁨⁨180⁩ קלוריות⁩)')).toBeTruthy();
     fireEvent.change(within(panel()).getByLabelText('כמות'), { target: { value: '200 גרם' } });
-    expect(within(panel()).getByText('לא שווה ערך: ⁨260⁩ קלוריות במקום ⁨180⁩')).toBeTruthy();
-    fireEvent.change(within(panel()).getByLabelText('כמות'), { target: { value: '140 גרם' } });
-    expect(within(panel()).queryByText(/לא שווה ערך/)).toBeNull();
-    fireEvent.click(within(panel()).getByRole('button', { name: 'הוספה לתפריט' }));
+    expect(within(panel()).getByText('לא שווה ערך: ⁨⁨260⁩ קלוריות⁩ במקום ⁨⁨180⁩ קלוריות⁩')).toBeTruthy();
 
-    const rice = '140 גרם אורז לבן, מבושל';
-    await waitFor(() => expect(box(`${rice} · נוסף על ידך`).getAttribute('aria-checked')).toBe('true'));
-    expect(within(lunch()).getByText('· נוסף על ידך')).toBeTruthy();
+    // As a protein item: matched by protein (30 g), with the calories next to it, and the rice is not a protein.
+    fireEvent.click(within(panel()).getByLabelText('חלבון'));
+    expect(amount()).toBe('1110 גרם');
+    expect(within(panel()).getByText('השוואה ל: ⁨150 גרם דג⁩ (⁨⁨30⁩ גרם חלבון · ⁨180⁩ קלוריות⁩)')).toBeTruthy();
+    expect(within(panel()).getByText('הקלוריות שונות: ⁨1,443⁩ במקום ⁨180⁩')).toBeTruthy();
+    expect(within(panel()).getByText('המזון הזה הוא בעיקר ⁨פחמימה⁩, והחלק הוא ⁨חלבון⁩')).toBeTruthy();
+    fireEvent.click(within(panel()).getByLabelText('אחר (לפי קלוריות)'));
+    expect(amount()).toBe('140 גרם');
+    expect(within(panel()).queryByText(/לא שווה ערך|המזון הזה/)).toBeNull();
+
+    // The name in the menu is short, like the plan's lines.
+    expect((within(panel()).getByLabelText('השם בתפריט') as HTMLInputElement).value).toBe('אורז לבן');
+    fireEvent.click(within(panel()).getByRole('button', { name: 'הוספה לתפריט' }));
+    const rice = '140 גרם אורז לבן';
+    await waitFor(() => expect(box(rice).getAttribute('aria-checked')).toBe('true'));
+    expect(within(lunch()).queryByText(/נוסף על ידך/)).toBeNull();
     expect(within(lunch()).getByText('הושלם ✓')).toBeTruthy();
     const plan = await plans.forDay();
     expect(plan?.version.number).toBe(2);
-    const options = plan?.template?.meals[1]?.components[0]?.options ?? [];
-    expect(options.map((o) => o.parts[0]?.foodText)).toEqual(['אורז', 'דג', 'אורז לבן, מבושל']);
-    expect(options[2]?.addedOn).toBe('2027-01-05');
+    const item = plan?.template?.meals[1]?.components[0];
+    expect(item?.options.map((o) => o.parts[0]?.foodText)).toEqual(['אורז', 'דג', 'אורז לבן']);
+    expect(item?.options[2]?.addedOn).toBe('2027-01-05');
+    expect(item?.category).toBe('other');
     expect((await diary.day()).entries.map((e) => e.kind)).toEqual(['planned']);
 
-    // Unticked, the picker stays on it, and the list marks it as the user's own.
-    fireEvent.click(box(`${rice} · נוסף על ידך`));
-    const select = (await within(lunch()).findByRole('combobox', { name: /בחירת אפשרות/ })) as HTMLSelectElement;
-    expect(select.options[select.selectedIndex]?.textContent).toBe(`${rice} · נוסף על ידך`);
+    // Unticked, the picker stays on it, listed exactly like the plan's options.
+    fireEvent.click(box(rice));
+    await waitFor(() => expect(pickerWith('ארוחת צהריים', rice).value).toBe(item?.options[2]?.key));
+    expect([...pickerWith('ארוחת צהריים', rice).options].map((o) => o.textContent)).toEqual([
+      '3–4 כפות אורז',
+      '150 גרם דג',
+      rice,
+    ]);
   });
 
   it('CHK-5: a food added to a meal and a snack outside meals; the amount can change; delete removes it', async () => {

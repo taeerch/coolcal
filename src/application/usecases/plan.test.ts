@@ -169,15 +169,16 @@ describe('plan use cases', () => {
       quantity: grams(50),
     };
 
-    const added = await plans.addAlternative(input);
+    const added = await plans.addAlternative({ ...input, foodText: ' quinoa ', category: 'carb' });
     if (!added.ok) throw new Error(added.error);
     const now = await plans.forDay();
     expect(now?.version).toMatchObject({ status: 'final', number: 3, basedOnVersionId: first });
     const items = now?.version.dayTemplates.map((t) => t.meals[0]?.components[0]?.options ?? []) ?? [];
     expect(items.map((o) => o.map((x) => x.parts[0]?.foodText))).toEqual([
-      ['synthetic oats', 'synthetic quinoa'],
-      ['synthetic oats', 'synthetic quinoa'], // Friday has the same item
+      ['synthetic oats', 'quinoa'],
+      ['synthetic oats', 'quinoa'], // Friday has the same item
     ]);
+    expect(now?.version.dayTemplates[0]?.meals[0]?.components[0]?.category).toBe('carb');
     expect(items[0]?.[1]).toMatchObject({ key: added.value.optionKey, addedOn: '2027-01-04' });
     expect((await plans.forDay('2027-01-04' as DiaryDay))?.version.id).toBe(now?.version.id);
     expect((await plans.forDay('2027-01-03' as DiaryDay))?.version.id).toBe(first);

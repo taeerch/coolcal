@@ -14,9 +14,10 @@ import {
   type DiaryEntry,
   type MealStatus,
 } from '../../domain/diary/diary';
-import { calorieReference, foodName, nutrientsOf, type NutritionProfile } from '../../domain/food/food';
+import { itemKind, itemReference, type PortionValues } from '../../domain/food/alternative';
+import { foodName, nutrientsOf, type NutritionProfile } from '../../domain/food/food';
 import type { NutrientValues } from '../../domain/nutrition/nutrients';
-import type { Component, Meal, OptionPart, PlanOption } from '../../domain/plan/plan';
+import type { Component, ComponentCategory, Meal, OptionPart, PlanOption } from '../../domain/plan/plan';
 import { quantityProblems, type Quantity } from '../../domain/units/quantity';
 import { addDays, diaryDayOf, type DiaryDay } from '../../domain/shared/diaryDay';
 import type { Id } from '../../domain/shared/id';
@@ -387,14 +388,18 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
     },
 
     /**
-     * What a new alternative of an item is measured against (owner, DL-91): an option whose calories are known, or
-     * the item's "up to N kcal". null when nothing is known, so the amount is typed by hand.
+     * What a new alternative of an item is compared with (owner, DL-91, DL-92): the kind of the item (as set, or
+     * inferred from its options) and an option whose values are known, or the item's "up to N kcal". `reference`
+     * null: nothing known, so the amount is typed by hand. null: no such item.
      */
-    async calorieReference(
+    async alternativeBasis(
       day: DiaryDay,
       mealKey: string,
       componentKey: string,
-    ): Promise<{ option: PlanOption; kcal: number; capped: boolean } | null> {
+    ): Promise<{
+      kind: ComponentCategory | undefined;
+      reference: { option: PlanOption; values: PortionValues; capped: boolean } | null;
+    } | null> {
       return uow.read(async (r) => {
         const plan = await planInForce(r, day);
         const meal = plan?.template?.meals.find((m) => m.key === mealKey);
@@ -406,9 +411,12 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
           const profile = food && !food.deletedAt ? await r.foods.getProfile(food.currentProfileId) : undefined;
           if (profile) profiles.set(id, profile);
         }
-        const ref = calorieReference(component.options, profiles);
+        const ref = itemReference(component.options, profiles);
         const option = ref && component.options.find((o) => o.key === ref.optionKey);
-        return ref && option ? { option, kcal: ref.kcal, capped: ref.capped } : null;
+        return {
+          kind: itemKind(component, profiles),
+          reference: ref && option ? { option, values: ref.values, capped: ref.capped } : null,
+        };
       });
     },
 

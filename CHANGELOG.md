@@ -4,7 +4,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 
 ## [Unreleased]
 ### Changed
-- **Today, "choose one" items are one row with a picker** (owner, DL-91, CHK-16): the plan's options and the user's own, starting at the option logged last; once logged, "swap or add" shows them all. "I ate something else" became "+ new alternative".
+- **Today, every item is one row with a picker** (owner, DL-91, DL-92, CHK-16): the plan's options and the user's own, alike, starting at the option logged last; once logged, "swap or add" shows them all. "I ate something else" became "+ new alternative".
+- **An alternative is matched by the kind of part** (owner, DL-92): a carb by carbohydrate, a protein by protein, a fat by fat, else calories, with the calories shown; the kind is inferred, changeable and kept on the item; a food of another kind is said. It gets a short name for the menu, and on Today it shows like the plan's options.
 - **PDF import** (owner, DL-84): an item with its own calorie cap counts as one unit instead of taking the amount before it; containers (bottle, can, bag, pack, portion, scoop) are units; "(preferably) at least N g protein" is read as a limit; numbers in brackets are dropped from footnote lists and open brackets are closed.
 - **Amounts are typed as the plan writes them** (owner, DL-84): "1 בקבוק", "150 גרם", "2-3 כפות"; the step-by-step fields are under "more options".
 - **Today, "choose one" items** (owner, DL-81): once an option is ticked, the item's other options are greyed; ticking one anyway logs it as an extra, marked in red, instead of replacing the first (CHK-2).

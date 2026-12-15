@@ -8,23 +8,22 @@ import { useCallback, useState } from 'react';
 import type { FoodTarget } from '../../application/usecases/diary';
 import type { FoodView } from '../../application/usecases/foods';
 import { snacks, type DiaryEntry } from '../../domain/diary/diary';
-import { foodName, nutrientsOf, sameCalories, servingFor, type NutritionProfile } from '../../domain/food/food';
+import { foodKind, measureFor, menuName, sameAmount, type Measure } from '../../domain/food/alternative';
+import { foodName, nutrientsOf, servingFor, type NutritionProfile } from '../../domain/food/food';
+import { roundNutrient } from '../../domain/nutrition/nutrients';
+import type { ComponentCategory } from '../../domain/plan/plan';
 import { quantityFromText } from '../../domain/import/parsePlan';
 import type { DiaryDay } from '../../domain/shared/diaryDay';
 import type { Id } from '../../domain/shared/id';
 import type { Quantity } from '../../domain/units/quantity';
 import { useQuery, useServices } from '../app/services';
-import { TextField } from '../components/fields';
+import { ChoiceGroup, TextField } from '../components/fields';
 import { FoodSearch } from '../food/FoodSearch';
 import { useI18n } from '../i18n/I18nProvider';
 import { formatOption, formatQuantity } from '../plan/format';
 
-/** What an alternative is measured against: an option's calories, or the item's "up to N kcal" (DL-91). */
-interface Reference {
-  readonly text: string;
-  readonly kcal: number;
-  readonly capped: boolean;
-}
+/** Numbers as typed in the amount field: no thousands separator, which the field would not read back. */
+const typed = (n: number, digits = 2) => String(Number(n.toFixed(digits)));
 
 /** A button that opens the search, then the amount, then adds the food. */
 export function AddFoodButton(props: {
@@ -63,22 +62,9 @@ function AddFood({
   onDone: () => void;
   onAlternative?: (optionKey: string) => void;
 }) {
-  const { t, num } = useI18n();
-  const { foods, diary } = useServices();
+  const { t } = useI18n();
+  const { foods } = useServices();
   const [chosen, setChosen] = useState<FoodView | null>(null);
-  const mealKey = target.kind === 'snack' ? '' : target.mealKey;
-  const componentKey = target.kind === 'instead' ? target.componentKey : '';
-  const loaded = useQuery(
-    ['plan', 'food'],
-    useCallback(
-      () => (componentKey ? diary.calorieReference(day, mealKey, componentKey) : Promise.resolve(null)),
-      [diary, day, mealKey, componentKey],
-    ),
-  );
-  const found = loaded.status === 'ready' ? loaded.data : null;
-  const reference: Reference | undefined = found
-    ? { text: formatOption(found.option, t, num), kcal: found.kcal, capped: found.capped }
-    : undefined;
 
   const choose = async (id: Id) => {
     const view = (await foods.list()).find((v) => v.food.id === id);
@@ -88,16 +74,17 @@ function AddFood({
   return (
     <div className="add-food" role="group" aria-label={t(`today.add.${target.kind}`)}>
       <p className="list-heading">{t(`today.add.${target.kind}`)}</p>
-      {chosen ? (
-        <AmountStep
+      {chosen && target.kind === 'instead' ? (
+        <AlternativeStep
           day={day}
           target={target}
           chosen={chosen}
-          reference={reference}
           {...(onAlternative && { onAlternative })}
           onBack={() => setChosen(null)}
           onDone={onDone}
         />
+      ) : chosen ? (
+        <AmountStep day={day} target={target} chosen={chosen} onBack={() => setChosen(null)} onDone={onDone} />
       ) : (
         <>
           <FoodSearch initial="" onChoose={(id) => void choose(id)} />
@@ -126,90 +113,22 @@ function defaultAmount(profile: NutritionProfile): string | undefined {
   return undefined;
 }
 
-/**
- * The amount for the chosen food, with what it comes to (NUT-4). For an alternative of an item: the amount with
- * the item's calories to start with, a note when the typed amount is not equivalent, and "add to the menu" or
- * "just this once" (DL-91).
- */
-function AmountStep(props: {
-  day: DiaryDay;
-  target: FoodTarget;
-  chosen: FoodView;
-  reference: Reference | undefined;
-  onAlternative?: (optionKey: string) => void;
-  onBack: () => void;
-  onDone: () => void;
+/** The amount field, with the unit the food was counted by when it differs from the word typed (DL-88). */
+function AmountField(props: {
+  profile: NutritionProfile;
+  text: string;
+  onChange: (text: string) => void;
+  error: string | undefined;
 }) {
   const { t, num } = useI18n();
-  const { diary, plans } = useServices();
-  const { food, profile } = props.chosen;
-  const { target } = props;
-  const reference = target.kind === 'instead' ? props.reference : undefined;
-  const [text, setText] = useState(() => {
-    const same = reference && sameCalories(profile, reference.kcal, reference.capped);
-    return same ? formatQuantity(same, t, num) : (defaultAmount(profile) ?? t('today.add.defaultGrams'));
-  });
-  const [alsoLog, setAlsoLog] = useState(true);
-  const [error, setError] = useState<string>();
-  const quantity = quantityFromText(text);
-  const values = quantity ? nutrientsOf(profile, quantity) : null;
-  const kcal = values?.ok ? values.value['energyKcal'] : undefined;
+  const { profile } = props;
+  const quantity = quantityFromText(props.text);
   const unit = quantity?.kind === 'amount' ? quantity.unit : undefined;
   const used = unit ? servingFor(profile, unit) : undefined;
   const written = unit && (unit.kind === 'piece' || unit.kind === 'household') ? unit.label.trim() : '';
-  // More than 10% away from the item's calories, or over its "up to N kcal" (DL-91): said, not refused.
-  const notEquivalent =
-    reference !== undefined &&
-    typeof kcal === 'number' &&
-    (reference.capped ? kcal > reference.kcal : Math.abs(kcal - reference.kcal) > reference.kcal * 0.1);
-
-  const add = async () => {
-    if (!quantity) return setError(t('qty.quickInvalid'));
-    const r = await diary.addFood(props.day, target, food.id, quantity);
-    if (r.ok) props.onDone();
-    else setError(t('qty.quickInvalid'));
-  };
-
-  const addToMenu = async () => {
-    if (!quantity || target.kind !== 'instead') return setError(t('qty.quickInvalid'));
-    const where = { mealKey: target.mealKey, componentKey: target.componentKey };
-    const r = await plans.addAlternative({ day: props.day, ...where, foodId: food.id, quantity });
-    if (!r.ok)
-      return setError(
-        r.error === 'badAmount'
-          ? t('qty.quickInvalid')
-          : r.error === 'notCurrent'
-            ? t('today.alt.notCurrent')
-            : t('error.generic'),
-      );
-    if (alsoLog) await diary.toggleOption(props.day, { ...where, optionKey: r.value.optionKey });
-    props.onAlternative?.(r.value.optionKey);
-    props.onDone();
-  };
-
   return (
-    <div className="form">
-      <p>
-        <strong>{foodName(food)}</strong>
-      </p>
-      {target.kind === 'instead' && (
-        <p className="muted">
-          {reference
-            ? reference.capped
-              ? t('today.alt.capped', { kcal: num(Math.round(reference.kcal)) })
-              : t('today.alt.same', { option: reference.text, kcal: num(Math.round(reference.kcal)) })
-            : t('today.alt.noReference')}
-        </p>
-      )}
-      <TextField
-        label={t('qty.quick')}
-        value={text}
-        onChange={(v) => {
-          setText(v);
-          setError(undefined);
-        }}
-        error={error}
-      />
+    <>
+      <TextField label={t('qty.quick')} value={props.text} onChange={props.onChange} error={props.error} />
       {profile.servings.length > 0 && (
         <p className="hint">{t('today.add.units', { units: profile.servings.map((s) => s.label).join(', ') })}</p>
       )}
@@ -222,50 +141,245 @@ function AmountStep(props: {
           })}
         </p>
       )}
+    </>
+  );
+}
+
+/** The amount for a food added to a meal or outside meals, with what it comes to (NUT-4). */
+function AmountStep(props: {
+  day: DiaryDay;
+  target: FoodTarget;
+  chosen: FoodView;
+  onBack: () => void;
+  onDone: () => void;
+}) {
+  const { t, num } = useI18n();
+  const { diary } = useServices();
+  const { food, profile } = props.chosen;
+  const [text, setText] = useState(() => defaultAmount(profile) ?? t('today.add.defaultGrams'));
+  const [error, setError] = useState<string>();
+  const quantity = quantityFromText(text);
+  const values = quantity ? nutrientsOf(profile, quantity) : null;
+  const kcal = values?.ok ? values.value['energyKcal'] : undefined;
+
+  const add = async () => {
+    if (!quantity) return setError(t('qty.quickInvalid'));
+    const r = await diary.addFood(props.day, props.target, food.id, quantity);
+    if (r.ok) props.onDone();
+    else setError(t('qty.quickInvalid'));
+  };
+
+  return (
+    <div className="form">
+      <p>
+        <strong>{foodName(food)}</strong>
+      </p>
+      <AmountField
+        profile={profile}
+        text={text}
+        onChange={(v) => {
+          setText(v);
+          setError(undefined);
+        }}
+        error={error}
+      />
       <p className="muted" role="status">
         {typeof kcal === 'number' ? t('today.add.comesTo', { kcal: num(Math.round(kcal)) }) : t('today.add.unknown')}
       </p>
-      {notEquivalent && typeof kcal === 'number' && (
-        <p className="warning">
-          {t('today.alt.differs', { kcal: num(Math.round(kcal)), ref: num(Math.round(reference.kcal)) })}
+      <div className="actions">
+        <button type="button" className="primary small" onClick={() => void add()}>
+          {t('today.add.confirm')}
+        </button>
+        <button type="button" className="secondary small" onClick={props.onBack}>
+          {t('today.add.otherFood')}
+        </button>
+        <button type="button" className="link-button" onClick={props.onDone}>
+          {t('review.cancel')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const KINDS = ['carb', 'protein', 'fat', 'vegetable', 'other'] as const;
+type Kind = (typeof KINDS)[number];
+const asKind = (c: ComponentCategory | undefined): Kind =>
+  c === 'carb' || c === 'protein' || c === 'fat' || c === 'vegetable' ? c : 'other';
+
+/**
+ * A new alternative of an item (owner, DL-91, DL-92): the kind of the item (carb, protein …), the amount that
+ * matches the plan's option in what that kind is about (its carbohydrate, protein, fat, or else its calories),
+ * the calories next to it, notes when the amount or the food does not match, and the name it gets in the menu.
+ * "Add to the menu" keeps it as an option of the item; "just this once" logs it as eaten instead.
+ */
+function AlternativeStep(props: {
+  day: DiaryDay;
+  target: Extract<FoodTarget, { kind: 'instead' }>;
+  chosen: FoodView;
+  onAlternative?: (optionKey: string) => void;
+  onBack: () => void;
+  onDone: () => void;
+}) {
+  const { t, num } = useI18n();
+  const { diary, plans } = useServices();
+  const { food, profile } = props.chosen;
+  const { day, target } = props;
+  const loaded = useQuery(
+    ['plan', 'food'],
+    useCallback(
+      () => diary.alternativeBasis(day, target.mealKey, target.componentKey),
+      [diary, day, target.mealKey, target.componentKey],
+    ),
+  );
+  const basis = loaded.status === 'ready' ? loaded.data : undefined;
+  const reference = basis?.reference ?? undefined;
+  const [kindChosen, setKind] = useState<Kind>();
+  const kind = kindChosen ?? asKind(basis?.kind);
+  const refValues = reference && {
+    optionKey: reference.option.key,
+    values: reference.values,
+    capped: reference.capped,
+  };
+  const measure = measureFor(kind, refValues);
+  const suggested = reference && sameAmount(profile, measure, reference.values[measure] ?? 0, reference.capped);
+  const [typedText, setTyped] = useState<string>();
+  const text =
+    typedText ??
+    (suggested ? formatQuantity(suggested, t, typed) : (defaultAmount(profile) ?? t('today.add.defaultGrams')));
+  const [name, setName] = useState(() => menuName(foodName(food)));
+  const [alsoLog, setAlsoLog] = useState(true);
+  const [error, setError] = useState<string>();
+  const quantity = quantityFromText(text);
+  const values = quantity ? nutrientsOf(profile, quantity) : null;
+  const got = (m: Measure) =>
+    values?.ok && typeof values.value[m] === 'number' ? (values.value[m] as number) : undefined;
+
+  const say = (m: Measure, v: number) => t(`today.alt.unit.${m}`, { n: num(roundNutrient(m, v)) });
+  const summary = (v: Partial<Record<Measure, number>>) =>
+    [
+      measure !== 'energyKcal' && v[measure] !== undefined ? say(measure, v[measure]) : null,
+      v.energyKcal !== undefined ? say('energyKcal', v.energyKcal) : null,
+    ]
+      .filter((x) => x !== null)
+      .join(' · ');
+
+  const mine = got(measure);
+  const theirs = reference?.values[measure];
+  // Over 10% away in what the item is matched by, or over its "up to N kcal": said, not refused.
+  const notEquivalent =
+    mine !== undefined &&
+    theirs !== undefined &&
+    (reference?.capped ? mine > theirs : Math.abs(mine - theirs) > theirs * 0.1);
+  const kcal = got('energyKcal');
+  const refKcal = reference?.values.energyKcal;
+  const kcalApart =
+    measure !== 'energyKcal' && kcal !== undefined && refKcal !== undefined && Math.abs(kcal - refKcal) > refKcal * 0.2;
+  const ofFood = foodKind(profile);
+  const mismatch = kind !== 'other' && ofFood !== undefined && ofFood !== kind;
+
+  const add = async () => {
+    if (!quantity) return setError(t('qty.quickInvalid'));
+    const r = await diary.addFood(day, target, food.id, quantity);
+    if (r.ok) props.onDone();
+    else setError(t('qty.quickInvalid'));
+  };
+
+  const addToMenu = async () => {
+    if (!quantity) return setError(t('qty.quickInvalid'));
+    const where = { mealKey: target.mealKey, componentKey: target.componentKey };
+    const r = await plans.addAlternative({
+      day,
+      ...where,
+      foodId: food.id,
+      quantity,
+      foodText: name,
+      category: kind,
+    });
+    if (!r.ok)
+      return setError(
+        r.error === 'badAmount'
+          ? t('qty.quickInvalid')
+          : r.error === 'notCurrent'
+            ? t('today.alt.notCurrent')
+            : t('error.generic'),
+      );
+    if (alsoLog) await diary.toggleOption(day, { ...where, optionKey: r.value.optionKey });
+    props.onAlternative?.(r.value.optionKey);
+    props.onDone();
+  };
+
+  return (
+    <div className="form">
+      <p>
+        <strong>{foodName(food)}</strong>
+      </p>
+      <ChoiceGroup
+        legend={t('today.alt.kind')}
+        name={`kind-${target.mealKey}-${target.componentKey}`}
+        choices={KINDS.map((k) => ({ value: k, label: t(`today.alt.kind.${k}`) }))}
+        value={kind}
+        onChange={(k) => {
+          setKind(k);
+          setTyped(undefined); // the amount follows the kind until it is typed
+        }}
+      />
+      <p className="muted">
+        {reference
+          ? reference.capped
+            ? t('today.alt.capped', { kcal: num(Math.round(reference.values.energyKcal)) })
+            : t('today.alt.same', { option: formatOption(reference.option, t, num), values: summary(reference.values) })
+          : t('today.alt.noReference')}
+      </p>
+      <AmountField
+        profile={profile}
+        text={text}
+        onChange={(v) => {
+          setTyped(v);
+          setError(undefined);
+        }}
+        error={error}
+      />
+      <p className="muted" role="status">
+        {kcal !== undefined
+          ? t('today.alt.comes', {
+              values: summary({ ...(mine !== undefined && { [measure]: mine }), energyKcal: kcal }),
+            })
+          : t('today.add.unknown')}
+      </p>
+      {notEquivalent && mine !== undefined && theirs !== undefined && (
+        <p className="warning">{t('today.alt.differs', { value: say(measure, mine), ref: say(measure, theirs) })}</p>
+      )}
+      {kcalApart && kcal !== undefined && refKcal !== undefined && (
+        <p className="muted">
+          {t('today.alt.kcalApart', { kcal: num(Math.round(kcal)), ref: num(Math.round(refKcal)) })}
         </p>
       )}
-      {target.kind === 'instead' ? (
-        <>
-          <label className="check">
-            <input type="checkbox" checked={alsoLog} onChange={(e) => setAlsoLog(e.target.checked)} />
-            {t('today.alt.alsoLog')}
-          </label>
-          <div className="actions">
-            <button type="button" className="primary small" onClick={() => void addToMenu()}>
-              {t('today.alt.save')}
-            </button>
-            <button type="button" className="secondary small" onClick={() => void add()}>
-              {t('today.alt.once')}
-            </button>
-          </div>
-          <div className="actions">
-            <button type="button" className="link-button" onClick={props.onBack}>
-              {t('today.add.otherFood')}
-            </button>
-            <button type="button" className="link-button" onClick={props.onDone}>
-              {t('review.cancel')}
-            </button>
-          </div>
-        </>
-      ) : (
-        <div className="actions">
-          <button type="button" className="primary small" onClick={() => void add()}>
-            {t('today.add.confirm')}
-          </button>
-          <button type="button" className="secondary small" onClick={props.onBack}>
-            {t('today.add.otherFood')}
-          </button>
-          <button type="button" className="link-button" onClick={props.onDone}>
-            {t('review.cancel')}
-          </button>
-        </div>
+      {mismatch && (
+        <p className="warning">
+          {t('today.alt.kindMismatch', { food: t(`today.alt.kind.${ofFood}`), item: t(`today.alt.kind.${kind}`) })}
+        </p>
       )}
+      <TextField label={t('today.alt.name')} value={name} onChange={setName} />
+      <label className="check">
+        <input type="checkbox" checked={alsoLog} onChange={(e) => setAlsoLog(e.target.checked)} />
+        {t('today.alt.alsoLog')}
+      </label>
+      <div className="actions">
+        <button type="button" className="primary small" onClick={() => void addToMenu()}>
+          {t('today.alt.save')}
+        </button>
+        <button type="button" className="secondary small" onClick={() => void add()}>
+          {t('today.alt.once')}
+        </button>
+      </div>
+      <div className="actions">
+        <button type="button" className="link-button" onClick={props.onBack}>
+          {t('today.add.otherFood')}
+        </button>
+        <button type="button" className="link-button" onClick={props.onDone}>
+          {t('review.cancel')}
+        </button>
+      </div>
     </div>
   );
 }
@@ -279,6 +393,7 @@ export function OutsideRow({ day, entry, prefix }: { day: DiaryDay; entry: Diary
   const [error, setError] = useState<string>();
   const kcal = entry.nutrients['energyKcal'];
   const amount = formatQuantity(entry.actual.quantity, t, num);
+  const amountText = formatQuantity(entry.actual.quantity, t, typed);
 
   if (editing)
     return (
@@ -317,7 +432,7 @@ export function OutsideRow({ day, entry, prefix }: { day: DiaryDay; entry: Diary
           type="button"
           className="link-button"
           onClick={() => {
-            setText(amount);
+            setText(amountText);
             setEditing(true);
           }}
         >
