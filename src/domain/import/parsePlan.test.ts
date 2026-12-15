@@ -5,7 +5,14 @@
 import { describe, expect, it } from 'vitest';
 import { finalizeProblems, type PlanOption } from '../plan/plan';
 import { extractJpegs, pdfPageImages } from './pdfImages';
-import { mealHeading, normalizeLine, parsePlan, parseQuantity, weekdaysInHeading } from './parsePlan';
+import {
+  mealHeading,
+  normalizeLine,
+  parseComponentLine,
+  parsePlan,
+  parseQuantity,
+  weekdaysInHeading,
+} from './parsePlan';
 
 let k = 0;
 const newKey = () => `k${k++}`;
@@ -92,6 +99,18 @@ describe('parsePlan: quantities as written (PLN-12, IMP-4)', () => {
       expect(o.parts[0]!.quantity).toEqual(cottage!.parts[0]!.quantity);
       expect(o.importInfo?.confidence.quantity).toBe('uncertain');
     }
+  });
+
+  it('an alternative without an amount takes the nearest amount before it, not the first (DL-72)', () => {
+    const [nuts, honey, silan] = parseComponentLine('20 גרם שקדים / 2 כפות דבש / סילאן', 1, newKey, new Map());
+    expect(nuts!.parts[0]!.quantity).toEqual({
+      kind: 'amount',
+      amount: { kind: 'exact', value: 20 },
+      unit: { kind: 'g' },
+    });
+    expect(silan!.parts[0]!.foodText).toBe('סילאן');
+    expect(silan!.parts[0]!.quantity).toEqual(honey!.parts[0]!.quantity);
+    expect(silan!.importInfo?.confidence.quantity).toBe('uncertain');
   });
 
   it('"at least", ranges, household units, "as much as you like", composites, frequency', () => {

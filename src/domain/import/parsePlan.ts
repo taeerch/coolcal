@@ -269,7 +269,7 @@ function parsePart(
     return { part: { foodText, quantity: q.quantity, ...attributes }, confidence };
   }
   if (inherited) {
-    // "150 גרם עוף / הודו": the amount most likely applies to every alternative, but that is a guess (research §2).
+    // "150 גרם עוף / הודו": the amount most likely applies to the following alternatives, but that is a guess (research §2).
     confidence.quantity = 'uncertain';
     return { part: { foodText, quantity: inherited, ...attributes }, confidence };
   }
@@ -296,7 +296,8 @@ export function parseComponentLine(
     const pieces = text.split(/\s*\+\s*/).filter((p) => p !== '');
     const parsed = pieces.map((p) => parsePart(p, i > 0 && pieces.length === 1 ? inherited : undefined));
     const only = parsed.length === 1 ? parsed[0] : undefined;
-    if (i === 0 && only && only.confidence.quantity !== 'missing') inherited = only.part.quantity;
+    // "20 גרם א / 2 כפות ב / ג": ג takes the nearest amount before it (2 כפות), not the first one (DL-72).
+    if (only && only.confidence.quantity !== 'missing') inherited = only.part.quantity;
     const confidence: Record<string, Confidence> = {};
     for (const { confidence: c } of parsed) {
       for (const [field, value] of Object.entries(c)) {

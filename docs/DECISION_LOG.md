@@ -716,3 +716,13 @@
 - **Trade-off:** none known. The lesson stays: storage changes need one check in a real browser, not only in tests.
 - **In one sentence:** "The database closed the transaction too early because we did not tell it our code was asynchronous; it only showed up with big files, in a real browser."
 - **Status:** solved (2026-12-15). **Links:** NFR-5, ADR 0007, DL-56.
+
+## DL-72 An amount from the wrong alternative was copied to an item without one
+- **Problem:** in the owner's first import of her real plan, one line had three alternatives: an amount in grams with a first food, an amount in spoons with a second food, and a third food with no amount (shape `N גר A / N כף B / C`). The parser gave C the grams of A. The dietitian meant the spoons of B. Found by the owner on the iPhone; the rest of the plan looked right to her.
+- **Cause:** an alternative without an amount always took the amount of the **first** alternative. That rule came from lines like "150 g chicken / turkey" (research §2), where the first and the nearest amount are the same.
+- **Options:** (a) take the nearest amount before it; (b) take no amount and mark the item "missing"; (c) keep the first amount.
+- **Decision:** (a). The copied amount is still marked "check", with the source line next to it, as before.
+- **Why:** it reads the line the way a person does: the amount that comes right before an item applies to it. For the "150 g chicken / turkey" lines nothing changes. (b) would make the owner type amounts the plan already gives.
+- **Trade-off:** it is still a guess. A plan where the amount at the start applies to all later items, even after another amount, would now get the wrong one. The "check" flag shows it in the review either way.
+- **In one sentence:** "An item without an amount now takes the amount just before it in the line, not the first one, and stays marked for checking."
+- **Status:** fixed (2026-12-15), checked on the structure of the owner's real line (shape only) and with a synthetic test. **Links:** IMP-4, IMP-11, DL-65.
