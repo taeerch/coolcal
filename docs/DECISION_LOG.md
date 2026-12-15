@@ -430,4 +430,5 @@
 - **Why:** Cloudflare presents Workers as the successor of Pages. Workers static assets support the same `_headers` file, so the CSP and HSTS work unchanged. GitHub Pages cannot set response headers (CSP, `frame-ancestors`, T14).
 - **Trade-off:** one more config file; the deploy uses Cloudflare's `wrangler` tool at build time (not a project dependency). The DL-25 redirect lesson must be re-checked on the new host.
 - **In one sentence:** "Cloudflare moved static sites from Pages to Workers; we followed with a 10-line config and kept the same security headers."
-- **Status:** decided (2026-12-14); to verify after the first deploy. **Links:** ADR 0002, T10, T14, DL-19, DL-25.
+- **Verified (2026-12-14):** all security headers arrive on every path; `/index.html` gets a 307 to `/`, but the precached copy is clean (`redirected: false`), so DL-25 does not recur; headless Edge opens all four tabs offline with no errors; the owner installed the app on her iPhone and it opens from the Home Screen. Per-version preview addresses are turned off.
+- **Status:** decided and verified. **Links:** ADR 0002, T10, T14, DL-19, DL-25.

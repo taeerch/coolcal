@@ -8,6 +8,9 @@
     // Unknown paths (e.g. /history opened directly) get index.html; the app's router shows the right screen.
     "not_found_handling": "single-page-application",
   },
+  // Only the main address; no extra public address per version.
+  "workers_dev": true,
+  "preview_urls": false,
   // No usage analytics or logs of visits (T10).
   "observability": { "enabled": false },
 }
