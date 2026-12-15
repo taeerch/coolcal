@@ -76,7 +76,7 @@ type NutrientId = 'energyKcal' | 'protein' | 'carbohydrate' | 'fat' | 'fiber' | 
 type NutrientValues = Record<NutrientId, number | null>;   // null = unknown, never 0
 ```
 
-Conversion rules (NUT-4): g ↔ ml only with an explicit density; a piece or household unit only with explicit grams (from the plan, the user, or Tzameret's household-unit table). Without it, logging asks for the amount and nothing is converted silently.
+Conversion rules (NUT-4): g ↔ ml only with an explicit density; a piece or household unit only with explicit grams (from the plan, the user, or Tzameret's household-unit table). Nothing is converted silently. Without it, the entry keeps the unit as written ("2 slices"), its nutrients are `null` and totals are incomplete; adding the weight is optional (DL-51). Display keeps the written unit and adds grams in parentheses only when known.
 
 ---
 

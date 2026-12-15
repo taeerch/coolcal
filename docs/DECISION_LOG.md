@@ -52,6 +52,18 @@
 | [DL-40](#dl-40) | "Complete meal": confirmation dialog, undo, or not at all | UX | Decided (owner) |
 | [DL-41](#dl-41) | Wireframes: drawings, a document, or a clickable prototype | Process | Decided |
 | [DL-42](#dl-42) | Undo: a global button, or reversing each action in place | UX | Decided (owner) |
+| [DL-43](#dl-43) | npm audit: moderate findings in build-time tools | Security / dependencies | Decided |
+| [DL-44](#dl-44) | Fonts: the prototype's Rubik, or the phone's own fonts | UX / privacy | Decided |
+| [DL-45](#dl-45) | Which GitHub identity publishes the code | Privacy / process | Decided (owner) |
+| [DL-46](#dl-46) | Secret scanning in CI | Security | Decided (revised after the first run) |
+| [DL-47](#dl-47) | Hosting: Cloudflare Pages or Cloudflare Workers | Deployment | Decided and verified |
+| [DL-48](#dl-48) | Water glass size: 150 ml or 250 ml | Product | Decided (owner) |
+| [DL-49](#dl-49) | Expected failures: exceptions or result values | Implementation | Decided |
+| [DL-50](#dl-50) | A nutrient that is absent from a record | Domain | Decided |
+| [DL-51](#dl-51) | "2 slices": keep the unit or convert to grams | Product / domain | Decided (owner) |
+| [DL-52](#dl-52) | Default amount when a range is checked | Product | Decided (owner) |
+| [DL-53](#dl-53) | All test files failed at once (Vitest module cache with coverage) | Tooling | Solved (root cause reproduced) |
+| [DL-54](#dl-54) | Small deviations: a sheet, or − / + on the row | UX | Decided (owner) |
 
 ---
 
@@ -385,6 +397,7 @@
 - **In one sentence:** "Every action is reversed where it happened; only the one destructive shortcut asks first."
 - **Status:** decided. **Links:** CHK-10, HYD-2, US-8.
 
+<a id="dl-43"></a>
 ## DL-43 npm audit: moderate findings in build-time tools
 - **Problem:** `npm audit` reports 4 moderate findings (glob/minimatch inside workbox-build, pulled in by vite-plugin-pwa ≥ 1.2). The suggested "fix" downgrades vite-plugin-pwa to 1.1.0.
 - **Options:** (a) downgrade the PWA plugin; (b) override the nested versions by hand; (c) accept them, because they run only on the developer machine and in CI, never in the app.
@@ -394,6 +407,7 @@
 - **In one sentence:** "The warnings are in a build tool that never reaches the phone, so we watch them instead of downgrading."
 - **Status:** decided (2026-12-14). **Links:** THREAT_MODEL T8.
 
+<a id="dl-44"></a>
 ## DL-44 Fonts: the prototype's Rubik, or the phone's own fonts
 - **Problem:** the prototype used Rubik. A web font must be either loaded from Google (a third party learns who opens the app, T10) or bundled (~100+ KB per weight).
 - **Options:** (a) Google Fonts; (b) self-hosted Rubik; (c) system fonts (San Francisco and the Hebrew system font on iPhone).
@@ -403,6 +417,7 @@
 - **In one sentence:** "The phone's own fonts are private, free and already there."
 - **Status:** decided (2026-12-14). **Links:** T10, NFR-16, UX.md §3.
 
+<a id="dl-45"></a>
 ## DL-45 Which GitHub identity publishes the code
 - **Problem:** the global git configuration on the PC uses the owner's university email, and the code will be public. A public commit shows the author's email forever.
 - **Options:** (a) the university account; (b) the personal account with the GitHub noreply address; (c) the personal account with the personal email.
@@ -412,6 +427,7 @@
 - **In one sentence:** "The project is published under the owner's personal identity, and nothing is published without her approval."
 - **Status:** decided (2026-12-14).
 
+<a id="dl-46"></a>
 ## DL-46 Secret scanning in CI
 - **Problem:** a public repository must never receive a token, a key or personal data by mistake.
 - **Options:** (a) the gitleaks GitHub Action; (b) download the gitleaks binary in CI; (c) GitHub's built-in secret scanning only.
@@ -423,6 +439,7 @@
 - **In one sentence:** "Every push re-scans the whole history with a pinned, verified copy of gitleaks."
 - **Status:** decided (2026-12-14). **Links:** THREAT_MODEL T12, CON-7.
 
+<a id="dl-47"></a>
 ## DL-47 Hosting: Cloudflare Pages or Cloudflare Workers
 - **Problem:** the plan (and the Phase 2 spike) used Cloudflare Pages. When the owner created the project, the Cloudflare dashboard offered only Workers. The first attempt, a Worker without a configuration file, failed.
 - **Options:** (a) look for a way to keep creating Pages projects; (b) Workers static assets with a small `wrangler.jsonc`; (c) a different host (GitHub Pages, Netlify).
@@ -433,6 +450,7 @@
 - **Verified (2026-12-14):** all security headers arrive on every path; `/index.html` gets a 307 to `/`, but the precached copy is clean (`redirected: false`), so DL-25 does not recur; headless Edge opens all four tabs offline with no errors; the owner installed the app on her iPhone and it opens from the Home Screen. Per-version preview addresses are turned off.
 - **Status:** decided and verified. **Links:** ADR 0002, T10, T14, DL-19, DL-25.
 
+<a id="dl-48"></a>
 ## DL-48 Water glass size: 150 ml or 250 ml
 - **Problem:** the prototype review set the default glass to 150 ml (HYD-1). On 2026-12-15 the owner asked for each glass to count as 250 ml.
 - **Options:** (a) keep 150 ml; (b) 250 ml default; (c) ask for the amount on every tap.
@@ -441,3 +459,64 @@
 - **Trade-off:** smaller drinks are over-counted unless a custom amount is entered (post-MVP, HYD-2).
 - **In one sentence:** "One tap is one glass, and the owner set a glass to 250 ml."
 - **Status:** decided. **Links:** HYD-1, US-8, DL-42.
+
+<a id="dl-49"></a>
+## DL-49 Expected failures: exceptions or result values
+- **Problem:** some calculations can fail for ordinary reasons, e.g. "2 slices" cannot become grams when the slice weight is unknown (NUT-4). The screen must then ask the user, not crash.
+- **Options:** (a) throw exceptions and catch them in the UI; (b) return a `Result` value (`ok` with the value, or `error` with a typed reason); (c) return `null`.
+- **Decision:** (b) for expected failures (missing density or gram weight). Exceptions stay only for programming errors, e.g. a day-start hour of 25.
+- **Why:** TypeScript forces the caller to handle the failure case, and the typed reason tells the UI what to ask for ("how many grams is a slice?"). `null` would lose the reason.
+- **Trade-off:** slightly more verbose call sites.
+- **In one sentence:** "A missing slice weight is a question for the user, not a crash, so the code returns it as a value."
+- **Status:** decided (2026-12-15). **Links:** NUT-4, US-6.
+
+<a id="dl-50"></a>
+## DL-50 A nutrient that is absent from a record
+- **Problem:** NUT-6 says an unknown value is stored as `null`, never 0. But a record may also simply lack a nutrient, e.g. sodium on an old entry recorded before sodium was tracked (NUT-2).
+- **Options:** (a) treat absent as 0; (b) treat absent as unknown, like `null`; (c) require every record to list every nutrient.
+- **Decision:** (b). In totals, a nutrient that is absent from any entry is marked incomplete ("≥ X").
+- **Why:** treating absent as 0 would understate totals silently, the exact error NUT-6 forbids. (c) would force a migration each time a nutrient is added, which NUT-2 rules out.
+- **Trade-off:** a newly tracked nutrient shows as incomplete for periods that include older entries. That is accurate.
+- **In one sentence:** "If a number was never recorded, the total says 'at least', never pretends it was zero."
+- **Status:** decided (2026-12-15). **Links:** NUT-2, NUT-6, US-6.
+
+<a id="dl-51"></a>
+## DL-51 "2 slices": keep the unit or convert to grams
+- **Problem:** the plan writes many amounts as pieces or household units ("2 slices", "2 tablespoons"). Nutrient values are per 100 g, so a calculation needs grams. The earlier rule (NUT-4) was to ask for the weight while logging.
+- **Options:** (a) show everything in grams; (b) keep the written unit and **require** the gram weight; (c) keep the written unit, show grams in parentheses when known, and make the weight **optional**.
+- **Decision (owner, 2026-12-15):** (c). "2 slices" stays "2 slices"; "2 slices (60 g)" when the weight is known. Without a weight, the entry is saved and its nutrients are unknown, so totals show "≥ X (incomplete)".
+- **Why:** the plan and the person both think in slices; a gram figure is extra information, not a replacement. Making it optional keeps logging fast. Often the weight will be known anyway: Tzameret has household-unit weights per food (ADR 0005), and a weight typed once is remembered.
+- **Trade-off:** days with a weightless item have incomplete totals until the weight is added. Still no number is ever guessed (NUT-4, NUT-6).
+- **In one sentence:** "The app speaks the plan's language (slices), shows grams only when it knows them, and never pretends."
+- **Status:** decided. **Links:** CHK-8, NUT-4, NUT-6, US-6, DL-50.
+
+<a id="dl-52"></a>
+## DL-52 Default amount when a range is checked
+- **Problem:** one tap logs the prescribed amount (CHK-2). For "3–4 slices", "at least 2" or "up to 2" there is no single prescribed number.
+- **Options:** (a) the lower number; (b) the upper number; (c) the middle of a range; (d) always ask (one more tap each time).
+- **Decision (owner, 2026-12-15):** range and "at least" → the lower number; "up to" → the upper number. The number is always shown in the row and can be changed. For ranges and bounds the checkbox is replaced by − / + buttons (DL-54).
+- **Why:** no extra taps (the 10-tap day stays 10); the logged number is visible, so nothing is hidden.
+- **In one sentence:** "A range logs its lower number, visibly, and one tap on + or − changes it."
+- **Status:** decided. **Links:** Q-26, CHK-2, CHK-3, DL-54.
+
+<a id="dl-53"></a>
+## DL-53 All test files failed at once (Vitest module cache)
+- **Problem:** every test file failed before running a single test, with `TypeError: Cannot read properties of undefined (reading 'config')` at the first `describe`. Minutes earlier the same files passed. It happened twice.
+- **First fix (not enough):** deleting the cache folders (`node_modules/.vitest-cache`, `node_modules/.vite/vitest`) made the tests pass, but the error came back after the next change.
+- **Root cause, reproduced:** Vitest 5 saves pre-processed modules to disk by default (`fsModuleCache`). A plain test run fills that cache; a later run **with coverage** reuses those modules (which lack the coverage instrumentation) and fails to start. From then on every run fails until the cache is deleted. Our `npm run check` runs coverage, so editing and re-checking triggered it. Reproduced with: clean → plain run (passes) → coverage run (fails) → plain run (fails).
+- **Options:** (a) delete the cache by hand when it happens; (b) separate caches for plain and coverage runs; (c) turn the module cache off.
+- **Decision:** (c), `fsModuleCache: false` in `vite.config.ts`. The same sequence now passes four times in a row and no cache folder is created.
+- **Why:** the test suite runs in seconds, so the cache saves almost nothing, and a tool that sometimes refuses to start costs far more. CI was never affected because it starts clean.
+- **Trade-off:** slightly slower re-runs on large suites. Revisit when Vitest fixes this.
+- **In one sentence:** "When every test fails in the same place before running, suspect the tool's cache, then prove it with a reproduction before changing the setup."
+- **Status:** solved (2026-12-15).
+
+<a id="dl-54"></a>
+## DL-54 Small deviations: a sheet, or − / + on the row
+- **Problem:** real eating often differs a little from the plan ("10 g more chicken", "one more slice"). Opening a sheet each time costs 3 taps. Ranges ("3–4 slices") have no single number for a checkbox.
+- **Options:** (a) only the amount sheet (½ ¾ 1 1½ other); (b) − / + buttons on every quantified row, with the sheet kept for big changes; (c) a slider.
+- **Decision (owner, 2026-12-15):** (b). Step: 10 g / 10 ml, or 1 piece or household unit. On ranges and bounds, − / + **replace** the checkbox; the first + logs the lower number (DL-52). On exact items the checkbox stays, with − / + beside it. Reaching 0 removes the entry.
+- **Why:** a deviation becomes 1 tap and is recorded honestly instead of being ignored. A range is logged in the same 1 tap as a checkmark, so the 10-tap day stays 10.
+- **Trade-off:** three controls per row on a narrow phone screen. The row must keep ≥ 44 pt targets and clear labels; checked in the accessibility checklist and on the iPhone. A slider was rejected: imprecise and hard to use with one thumb.
+- **In one sentence:** "Small differences from the plan are one tap on + or −, so they actually get recorded."
+- **Status:** decided. **Links:** CHK-2, CHK-3, CHK-15, US-4, DL-52.

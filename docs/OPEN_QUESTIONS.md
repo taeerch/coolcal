@@ -36,3 +36,4 @@ Status: **nearly all answered (2026-12-14).** Each open question gives a default
 | Q-19 | **Waist only, at navel level.** | BOD-1. |
 | Q-20 | **Home scale weekly + seca analyser every two weeks** (more accurate). | BOD-2, BOD-7 (per-device trends). |
 | Q-21 | Dietitian report as **both PDF and Excel/CSV**. | DAT-7. |
+| Q-26 | Checking a range logs the **lower** number ("up to": the upper). Ranges get **− / +** instead of ✓, and every quantified item gets − / + for small deviations (e.g. 10 g). | CHK-2, CHK-15, DL-52, DL-54. |

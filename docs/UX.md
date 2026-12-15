@@ -28,12 +28,12 @@ Walkthrough on the prototype's synthetic plan (4 meals, 11 components, one optio
 
 | Way | Taps |
 |---|---|
-| One checkmark per component | **10** (breakfast 4 + lunch 3 + dinner 3; the optional snack isn't needed) |
+| One checkmark per component | **10** (breakfast 4 + lunch 3 + dinner 3; the optional snack isn't needed). A range item is logged with one + instead of one ✓, so the count is the same (DL-54). |
 
 **Result: meets NFR-3 (≤ 15)**, measured with the prototype's live tap counter. App launch, scrolling and water are not counted. A "complete meal" shortcut (3 taps) was prototyped and **removed at the owner's request** (DL-40): a plain checklist is clearer, and unchecking or leaving an item unmarked is enough.
 
 ### 3.2 A different amount or a substitute
-Today → "amount / swap" on the component → sheet: ½ ¾ 1 1½ other → save (**3 taps**). Substitute: sheet → "swap" → search (offline Tzameret, cooked only) → pick (**4 taps**, plus typing).
+Small deviation: **+ or −** on the row (**1 tap** per 10 g or per unit, CHK-15). Bigger change: Today → "amount / swap" on the component → sheet: ½ ¾ 1 1½ other → save (**3 taps**). Substitute: sheet → "swap" → search (offline Tzameret, cooked only) → pick (**4 taps**, plus typing).
 
 ### 3.3 Eaten out (lunch)
 Today → tick **"eaten out"** next to the lunch title (**1 tap**). The lunch items fold away. Optionally "+ estimate". Without an estimate the day shows "incomplete" (DL-37). The checkbox appears only on meals where it is enabled (default: lunch).
@@ -48,7 +48,8 @@ Body → due banner → enter weight (device preselected) → banner clears.
 
 | Component | Used in | Notes |
 |---|---|---|
-| Checklist row (✓) | Today | `role="checkbox"` + `aria-checked`; ≥ 48 pt; full-width; tapping again unchecks it, which is the undo (CHK-10); "choose one" groups uncheck siblings |
+| Stepper (− / +) | Today | On every quantified row (CHK-15); **replaces the checkbox** on ranges and bounds ("3–4 slices", CHK-2). Step 10 g / 10 ml or 1 unit; ≥ 44 pt each; `aria-label`s that say what changes ("add 10 g chicken"); the amount between them is announced (`aria-live="polite"`); at 0 the entry is removed |
+| Checklist row (✓) | Today | Shows the quantity in the plan's unit, with grams in parentheses only when known: "2 slices (60 g)" (CHK-8); `role="checkbox"` + `aria-checked`; ≥ 48 pt; full-width; tapping again unchecks it, which is the undo (CHK-10); "choose one" groups uncheck siblings |
 | Meal card + status pill | Today, History | States: not started, partial, complete, skipped, skipped (automatic), not needed, eaten out; **text + colour**, never colour alone |
 | Target bar | Today | Fill from the start edge, range band, ideal marker, source label, status text |
 | Bottom sheet with tabs | Amount / swap / eaten out | Opens over Today; "close" always visible |

@@ -39,3 +39,25 @@ export function addDays(day: DiaryDay, days: number): DiaryDay {
   const date = new Date(Date.UTC(y, m - 1, d + days));
   return date.toISOString().slice(0, 10) as DiaryDay;
 }
+
+/** 0 = Sunday … 6 = Saturday, for a diary day (calendar date, no time zone involved). */
+export function weekdayOf(day: DiaryDay): number {
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
+/**
+ * The first day of the week that contains `day` (DATA_MODEL §6).
+ * @param weekStart the user's first day of the week, 0 = Sunday (default in Israel) … 6 = Saturday
+ */
+export function startOfWeek(day: DiaryDay, weekStart: number): DiaryDay {
+  if (!Number.isInteger(weekStart) || weekStart < 0 || weekStart > 6) {
+    throw new RangeError(`weekStart must be an integer 0–6, got ${weekStart}`);
+  }
+  return addDays(day, -((weekdayOf(day) - weekStart + 7) % 7));
+}
+
+/** 'YYYY-MM': monthly summaries use calendar months of diary days. */
+export function monthOf(day: DiaryDay): string {
+  return day.slice(0, 7);
+}

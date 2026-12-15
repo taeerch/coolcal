@@ -35,6 +35,8 @@ export default defineConfig({
   build: { target: 'es2022', sourcemap: true, manifest: true },
   test: {
     environment: 'jsdom',
+    // Off: in Vitest 5.1 a coverage run that reuses modules cached by a plain run fails to start (DL-53).
+    fsModuleCache: false,
     include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.{ts,tsx}'],
     coverage: {
       provider: 'v8',

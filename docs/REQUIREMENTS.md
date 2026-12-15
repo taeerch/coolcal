@@ -125,14 +125,15 @@ Requirement IDs are stable and are referenced by tests and ADRs.
 | ID | Requirement | Pri |
 |---|---|---|
 | CHK-1 | The Today screen lists the active version's meals and components in plan order. | M |
-| CHK-2 | Each component can be logged with **one tap** on its prescribed option at the prescribed quantity, shown as a checkbox-style row (✓). In a "choose one" component, checking one option unchecks the others. | M |
-| CHK-3 | The actual quantity can be changed, as an absolute value or as a fraction of the prescribed amount (½, ¾, 1, 1½, custom). | M |
+| CHK-2 | Each component can be logged with **one tap** on its prescribed option at the prescribed quantity, shown as a checkbox-style row (✓). In a "choose one" component, checking one option unchecks the others. **Options written as a range or a bound** ("3–4 slices", "at least 2", "up to 2") show **− / + buttons instead of the checkbox**: the first + logs the default number (range and "at least": the lower number; "up to": the upper number) (owner, 2026-12-15, DL-52, DL-54). | M |
+| CHK-3 | The actual quantity can be changed, as an absolute value or as a fraction of the prescribed amount (½, ¾, 1, 1½, custom). Example: the plan says 100 g, the user logs 150 g. The change applies to that diary entry only; the plan stays as it is (owner, 2026-12-15). | M |
 | CHK-4 | A food can be substituted with something outside the plan options. The entry is flagged as a substitution. | M |
 | CHK-5 | Unplanned foods can be added to a meal or as a standalone snack. | M |
 | CHK-6 | A meal can be marked skipped. **There is no "complete meal" action** (owner decision 2026-12-14): the Today screen is a **checklist with checkmarks**, one per option; tapping a checked item again unchecks it. | M |
 | CHK-7 | Each meal shows one of these states: `not started`, `partial`, `complete`, `skipped`, `eaten out` (CHK-14). **Owner decision (2026-12-14):** once a diary day has ended, a non-optional meal left unmarked in a day that has **at least one logged item** counts as **skipped (automatic)**, i.e. zero intake for that meal, and is shown as such (distinguishable from an explicit skip). A day with **nothing logged at all** is **no data**: it is not counted as zero and is excluded from averages (a forgotten day is not a fasting day). Unmarked optional meals are "not needed" (PLN-11). | M |
 | CHK-14 | **Eaten out / restaurant meal** (owner request): a **checkbox "eaten out" next to the meal's title**, shown only on meals where it is enabled (**default: lunch only**; configurable per meal in the plan editor). Checking it replaces the meal's items, which are not counted as missing. A short description and the user's own kcal/macro estimate are optional, and an estimate is labelled "user estimate". Without an estimate, the meal's nutrients are unknown and the day's totals are marked incomplete (NUT-6). Expected to be rare. | M |
-| CHK-8 | The UI shows planned and actual quantities side by side. | M |
+| CHK-15 | **− / + next to every quantified item** (owner, 2026-12-15, DL-54) for small deviations from the plan: one step is **10 g / 10 ml**, or **1** piece or household unit. + or − on an unlogged item logs the default amount ± one step. Reaching 0 removes the entry (that is the undo, CHK-10). The logged amount stays in the plan's unit, and a deviation from the plan is shown next to it (CHK-8). Bigger changes use CHK-3. | M |
+| CHK-8 | The UI shows planned and actual quantities side by side. **Quantities keep the unit written in the plan** ("2 slices", "2 tablespoons") and are never replaced by grams. When the gram weight is known, it is shown in parentheses: "2 slices (60 g)". Entering a gram weight is optional (owner, 2026-12-15, DL-51). | M |
 | CHK-9 | Optional notes can be added per meal and per day. | S |
 | CHK-10 | Every log action can be reversed right away and edited later. **There is no global "undo last action" button** (owner, 2026-12-14): a checklist item is reversed by tapping it again, a skip or "eaten out" by unticking it, and an entry is edited or deleted from its row. | M |
 | CHK-11 | Logging works fully offline. | M |
@@ -146,7 +147,7 @@ Requirement IDs are stable and are referenced by tests and ADRs.
 | NUT-1 | Each food tracks energy (kcal), protein, carbohydrate, fat and dietary fibre. | M |
 | NUT-2 | The schema can hold more nutrients (sugars, saturated fat, sodium, micronutrients) without migrating existing records. | M |
 | NUT-3 | Each nutritional profile records: source (database, version and ID, or "label"), basis quantity and unit, food state (raw / cooked / dry / prepared / as-sold), whether values cover the edible portion, and the date captured. | M |
-| NUT-4 | Nutrient values are computed as `value_per_basis × quantity / basis_quantity`. Cross-unit conversion (ml ↔ g) needs an explicit density. Piece/serving units need an explicit gram weight. **No silent conversion.** | M |
+| NUT-4 | Nutrient values are computed as `value_per_basis × quantity / basis_quantity`. Cross-unit conversion (ml ↔ g) needs an explicit density. Piece/serving units need an explicit gram weight. **No silent conversion.** When the weight is unknown, logging is **not blocked**: the entry keeps the unit as written, its nutrients are unknown (`null`), and totals show "≥ X (incomplete)" (NUT-6, DL-51). | M |
 | NUT-5 | **MVP: all quantities are weights as eaten, i.e. after cooking** (owner decision). Foods that are normally cooked must be linked only to cooked/prepared nutrition profiles. Foods eaten as they are (fruit, bread, cheese) use their ready-to-eat profile. Every profile still records its `state` field, so **raw/dry weights with conversion can be added later** without a migration. The matcher hides raw/dry profiles in the MVP. | M |
 | NUT-6 | A missing nutrient value is stored as `null`, not 0. Totals that include unknowns are marked "≥ value / incomplete". | M |
 | NUT-7 | Foods can be entered manually from a product label, with the label's basis (per 100 g / per serving). | M |
@@ -281,6 +282,8 @@ As a user, I want to edit my plan without corrupting my history.
 **US-4 One-tap logging** *(CHK-2, CHK-7, NFR-3)*
 As a user, I want to tick off what I ate in seconds.
 - Given lunch with components Protein (choose one) and Carbs (choose one), when I tap "150 g chicken breast", then a diary entry is created with that quantity, the Protein component shows ✓, and lunch shows `partial`.
+- Given "180 g chicken breast" is checked, when I tap +, then the entry becomes 190 g and the row shows it is 10 g above the plan (CHK-15).
+- Given "3–4 slices" (a range), then the row shows − / + instead of a checkbox. When I tap + once, 3 slices are logged; + again → 4; + again → 5, shown as above the plan. When I tap − until 0, nothing is logged for it (CHK-2, CHK-15).
 - When I tap a carb option as well, lunch shows `complete`.
 - When I mark dinner "skipped", dinner contributes nothing to totals, and history shows it as `skipped`, not `complete` and not `no data`.
 - Given a past day with breakfast and lunch logged and dinner left unmarked, then dinner shows `skipped (automatic)` and contributes 0. Given a past day with nothing logged, then the day shows `no data` and is excluded from weekly averages.
@@ -296,6 +299,7 @@ As a user, I want to tick off what I ate in seconds.
 **US-6 Trustworthy numbers** *(NUT-3…NUT-6)*
 - Given a food with fibre = null, then the day's fibre total is shown as "≥ X g (incomplete)".
 - Given a prescription in ml and a food profile in g with no density, then the match is blocked with an explanation.
+- Given "2 slices" of a food whose slice weight is unknown, when I check it, then it is logged as "2 slices", that food's nutrients are unknown and the day's kcal total shows "≥ X (incomplete)". When I optionally add the slice weight, the row shows "2 slices (60 g)" and the total becomes complete.
 - Given "150 g rice" in a plan, then the matcher offers only cooked/ready-to-eat rice profiles. Raw/dry profiles are never offered in the MVP.
 
 **US-7a Manual targets** *(PLN-8, DSH-3)* — synthetic values
