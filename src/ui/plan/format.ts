@@ -19,10 +19,33 @@ export function formatAmount(a: Amount, t: T, num: Num): string {
   }
 }
 
+/** Common Hebrew unit words, singular and plural: "1 פרוסה" but "3 פרוסות" after + (CHK-15). */
+const HEBREW_UNIT_FORMS: readonly (readonly [string, string])[] = [
+  ['פרוסה', 'פרוסות'],
+  ['יחידה', 'יחידות'],
+  ['חתיכה', 'חתיכות'],
+  ['כף', 'כפות'],
+  ['כפית', 'כפיות'],
+  ['כוס', 'כוסות'],
+  ['קופסה', 'קופסאות'],
+  ['גביע', 'גביעים'],
+  ['ביצה', 'ביצים'],
+];
+
+/** The unit word in the number the amount needs; unknown words stay as the plan wrote them. */
+export function unitLabel(label: string, amount: Amount): string {
+  const one = amount.kind === 'exact' && amount.value === 1;
+  for (const [singular, plural] of HEBREW_UNIT_FORMS) {
+    if (label === singular || label === plural) return one ? singular : plural;
+  }
+  return label;
+}
+
 export function formatQuantity(q: Quantity, t: T, num: Num): string {
   if (q.kind === 'unlimited') return t('qty.show.unlimited');
   if (q.kind === 'unquantified') return q.text?.trim() || t('qty.show.none');
-  const unit = q.unit.kind === 'g' ? t('qty.show.g') : q.unit.kind === 'ml' ? t('qty.show.ml') : q.unit.label;
+  const unit =
+    q.unit.kind === 'g' ? t('qty.show.g') : q.unit.kind === 'ml' ? t('qty.show.ml') : unitLabel(q.unit.label, q.amount);
   return `${formatAmount(q.amount, t, num)} ${unit}`;
 }
 

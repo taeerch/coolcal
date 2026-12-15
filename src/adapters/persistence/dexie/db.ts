@@ -8,6 +8,7 @@ import type { GoalChange, Settings, UserProfile } from '../../../domain/profile/
 import type { Measurement } from '../../../domain/body/measurement';
 import type { Plan, PlanActivation, PlanVersion } from '../../../domain/plan/plan';
 import type { StoredFile } from '../../../domain/import/storedFile';
+import type { DiaryEntry, MealStatus } from '../../../domain/diary/diary';
 
 export interface MetaRow {
   key: string;
@@ -48,6 +49,8 @@ export class CoolcalDb extends Dexie {
   declare planVersions: Table<PlanVersion, string>;
   declare planActivations: Table<PlanActivation, string>;
   declare blobs: Table<StoredFile, string>;
+  declare diaryEntries: Table<DiaryEntry, string>;
+  declare mealStatuses: Table<MealStatus, string>;
 
   constructor(name: string = DB_NAME) {
     super(name);

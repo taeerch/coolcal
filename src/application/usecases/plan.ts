@@ -46,6 +46,25 @@ export interface PlanForDay {
   readonly template?: DayTemplate;
 }
 
+/**
+ * The plan in force on a day, with that weekday's template (PLN-4, PLN-10), inside a transaction.
+ * A deleted plan is never in force: the activation before it applies again (DL-73).
+ */
+export async function planInForce(r: Repositories, day: DiaryDay): Promise<PlanForDay | null> {
+  let activations = await r.plans.listActivations();
+  for (;;) {
+    const versionId = activeVersionIdOn(activations, day);
+    if (!versionId) return null;
+    const version = await r.plans.getVersion(versionId);
+    const plan = version && (await r.plans.getPlan(version.planId));
+    if (version && plan && !version.deletedAt && !plan.deletedAt) {
+      const template = templateFor(version, day);
+      return { day, plan, version, ...(template && { template }) };
+    }
+    activations = activations.filter((a) => a.planVersionId !== versionId);
+  }
+}
+
 export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
   const now = () => toInstant(clock.now());
 
@@ -239,22 +258,7 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
 
     /** The plan in force on a day (default today), with that weekday's template (PLN-4, PLN-10). */
     async forDay(day?: DiaryDay): Promise<PlanForDay | null> {
-      return uow.read(async (r) => {
-        const d = day ?? (await today(r));
-        // A deleted plan is never in force: the activation before it applies again (DL-73).
-        let activations = await r.plans.listActivations();
-        for (;;) {
-          const versionId = activeVersionIdOn(activations, d);
-          if (!versionId) return null;
-          const version = await r.plans.getVersion(versionId);
-          const plan = version && (await r.plans.getPlan(version.planId));
-          if (version && plan && !version.deletedAt && !plan.deletedAt) {
-            const template = templateFor(version, d);
-            return { day: d, plan, version, ...(template && { template }) };
-          }
-          activations = activations.filter((a) => a.planVersionId !== versionId);
-        }
-      });
+      return uow.read(async (r) => planInForce(r, day ?? (await today(r))));
     },
 
     /** The page images kept with a version, in page order (IMP-5). */

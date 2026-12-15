@@ -5,6 +5,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { ChangeBus, ChangeTopic } from '../../application/changes';
 import type { BackupUseCases } from '../../application/usecases/backup';
+import type { DiaryUseCases } from '../../application/usecases/diary';
 import type { ImportUseCases } from '../../application/usecases/import';
 import type { PlanUseCases } from '../../application/usecases/plan';
 import type { ProfileUseCases } from '../../application/usecases/profile';
@@ -14,6 +15,7 @@ export interface AppServices {
   readonly backup: BackupUseCases;
   readonly plans: PlanUseCases;
   readonly imports: ImportUseCases;
+  readonly diary: DiaryUseCases;
   readonly bus: ChangeBus;
 }
 

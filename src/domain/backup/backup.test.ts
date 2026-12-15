@@ -33,6 +33,38 @@ const dump: StoreDump = {
   measurements: [{ ...meta(4), takenAt: at, diaryDay: '2027-01-05', kind: 'weight', value: 70.5, device: 'homeScale' }],
   meta: [{ key: 'userId', value: id(0) }],
   foods: [{ id: id(5), name: 'synthetic food', anything: { nested: true } }],
+  diaryEntries: [
+    {
+      ...meta(7),
+      diaryDay: '2027-01-05',
+      loggedAt: at,
+      tzOffsetMin: 120,
+      kind: 'planned',
+      plan: { versionId: id(8), templateKey: 't', mealKey: 'm', componentKey: 'c', optionKey: 'o', partIndex: 0 },
+      foodName: 'synthetic bread',
+      prescribed: {
+        kind: 'amount',
+        amount: { kind: 'range', min: 2, max: 3 },
+        unit: { kind: 'piece', label: 'slices' },
+      },
+      actual: {
+        quantity: { kind: 'amount', amount: { kind: 'exact', value: 2 }, unit: { kind: 'piece', label: 'slices' } },
+      },
+      nutrients: { energyKcal: null },
+    },
+    {
+      ...meta(9),
+      diaryDay: '2027-01-05',
+      loggedAt: at,
+      tzOffsetMin: 120,
+      kind: 'eatenOut',
+      plan: { versionId: id(8), templateKey: 't', mealKey: 'lunch' },
+      foodName: 'Lunch',
+      actual: { quantity: { kind: 'unquantified' } },
+      nutrients: {},
+    },
+  ],
+  mealStatuses: [{ ...meta(10), diaryDay: '2027-01-05', planVersionId: id(8), mealKey: 'dinner', status: 'skipped' }],
   blobs: [{ id: id(6), bytes: 'not exported yet' }],
 };
 
@@ -48,7 +80,7 @@ describe('buildBackup (DAT-1)', () => {
     const doc = buildBackup(dump, at, '0.1.0');
     expect(Object.keys(doc.stores).sort()).toEqual([...BACKUP_STORE_NAMES].sort());
     expect(doc.stores.blobs).toBeUndefined();
-    expect(doc.stores.diaryEntries).toEqual([]);
+    expect(doc.stores.dayRecords).toEqual([]);
     expect(doc).toMatchObject({
       format: 'coolcal-backup',
       formatVersion: FORMAT_VERSION,
@@ -71,8 +103,11 @@ describe('parseBackup (DAT-2, T7)', () => {
       goalChanges: 1,
       measurements: 1,
       foods: 1,
-      diaryEntries: 0,
+      diaryEntries: 2,
+      mealStatuses: 1,
+      dayRecords: 0,
     });
+    expect(r.value.doc.stores.diaryEntries).toEqual(dump.diaryEntries);
   });
 
   it.each([
@@ -97,6 +132,10 @@ describe('parseBackup (DAT-2, T7)', () => {
     ['a store that is not a list', (d: any) => (d.stores.foods = {})],
     ['an extra top-level field', (d: any) => (d.extra = 1)],
     ['a missing exportedAt', (d: any) => delete d.exportedAt],
+    ['an extra field in a diary entry', (d: any) => (d.stores.diaryEntries[0].admin = true)],
+    ['a nutrient written as text', (d: any) => (d.stores.diaryEntries[0].nutrients.energyKcal = '100')],
+    ['an unknown entry kind', (d: any) => (d.stores.diaryEntries[0].kind = 'other')],
+    ['a skip that is not "skipped"', (d: any) => (d.stores.mealStatuses[0].status = 'done')],
   ])('refuses as invalid: %s', (_what, change) => {
     expect(parseBackup(edit(change))).toEqual({ ok: false, error: 'invalid' });
   });

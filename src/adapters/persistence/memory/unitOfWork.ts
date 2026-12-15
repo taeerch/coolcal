@@ -8,6 +8,7 @@ import type { GoalChange, Settings, UserProfile } from '../../../domain/profile/
 import type { Measurement } from '../../../domain/body/measurement';
 import type { Plan, PlanActivation, PlanVersion } from '../../../domain/plan/plan';
 import type { StoredFile } from '../../../domain/import/storedFile';
+import type { DiaryEntry, MealStatus } from '../../../domain/diary/diary';
 import { STORES, STORE_NAMES, type StoreDump, type StoreName } from '../../../domain/backup/backup';
 
 type State = Record<StoreName, Map<string, unknown>>;
@@ -84,6 +85,15 @@ export function memoryStorage(): MemoryStorage {
           guard();
           for (const [key, f] of s.blobs) if ((f as StoredFile).planVersionId === versionId) s.blobs.delete(key);
         },
+      },
+      diary: {
+        listEntries: async (day) =>
+          all<DiaryEntry>('diaryEntries')
+            .filter((e) => e.diaryDay === day)
+            .sort((a, b) => a.loggedAt.localeCompare(b.loggedAt)),
+        putEntry: async (e) => put('diaryEntries', e),
+        listMealStatuses: async (day) => all<MealStatus>('mealStatuses').filter((m) => m.diaryDay === day),
+        putMealStatus: async (m) => put('mealStatuses', m),
       },
     };
   };

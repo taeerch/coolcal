@@ -1,7 +1,7 @@
 // Plan lines read as written (PLN-12). Synthetic foods only.
 import { describe, expect, it } from 'vitest';
 import { catalogues, format, type MessageKey } from '../i18n/messages';
-import { formatConstraint, formatOption, formatPart } from './format';
+import { formatConstraint, formatOption, formatPart, formatQuantity, unitLabel } from './format';
 
 const t = (key: MessageKey, vars?: Readonly<Record<string, string | number>>) => format(catalogues.en[key], vars);
 const num = (n: number) => String(Math.round(n * 100) / 100);
@@ -66,5 +66,15 @@ describe('plan lines (PLN-12)', () => {
         num,
       ),
     ).toBe('(empty)');
+  });
+
+  it('CHK-15: a Hebrew unit word agrees with the number after − / +; other words stay as written', () => {
+    const exact = (value: number) => ({ kind: 'exact', value }) as const;
+    expect(formatQuantity({ kind: 'amount', amount: exact(3), unit: { kind: 'piece', label: 'פרוסה' } }, t, num)).toBe(
+      '3 פרוסות',
+    );
+    expect(unitLabel('כפות', exact(1))).toBe('כף');
+    expect(unitLabel('כף', { kind: 'range', min: 1, max: 2 })).toBe('כפות');
+    expect(unitLabel('slices', exact(1))).toBe('slices');
   });
 });

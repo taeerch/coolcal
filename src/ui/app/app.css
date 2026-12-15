@@ -575,3 +575,142 @@ details > summary {
 .draft-row:last-child {
   border-block-end: 0;
 }
+/* ---- Today checklist (CHK-1, CHK-2, CHK-7, CHK-15) ---- */
+.screen.today {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-inline-size: 640px;
+}
+.screen.today h1 {
+  margin: 0;
+}
+.day-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.day-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.meal-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.meal-card-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.meal-card.complete {
+  border-color: #9cc8bd;
+}
+.state {
+  flex: none;
+  padding-block: 2px;
+  padding-inline: 10px;
+  border-radius: 10px;
+  background: var(--ground);
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.state.complete {
+  background: #dcefe9;
+  color: var(--accent);
+}
+.state.partial {
+  background: #fcefd2;
+  color: #5a3a00;
+}
+.check-item {
+  display: flex;
+  flex-direction: column;
+  padding-block-start: 4px;
+  border-block-start: 1px dashed #c9d0cb;
+}
+.item-label {
+  font-weight: 600;
+}
+.or-line {
+  padding-inline-start: 42px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.check-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.check-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 48px;
+  padding-block: 6px;
+  padding-inline: 2px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+}
+.check-main .box {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border: 2px solid #8a958f;
+  border-radius: 8px;
+  color: #fff;
+  font-weight: 700;
+}
+.check-main.static .box {
+  border-style: dashed;
+}
+.check-row.checked .box {
+  border-color: var(--accent);
+  border-style: solid;
+  background: var(--accent);
+}
+.stepper {
+  display: inline-flex;
+  gap: 6px;
+}
+.step {
+  inline-size: 44px;
+  block-size: 44px;
+  border: 1px solid #b9c2bd;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--accent);
+  font: inherit;
+  font-size: 1.3rem;
+}
+.step:disabled {
+  opacity: 0.4;
+}
+.planned {
+  flex-basis: 100%;
+  padding-inline-start: 42px;
+  font-size: 0.85rem;
+}
+.other-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+/* An amount outside the plan (owner, DL-76); the plan's amount is written next to it, so colour is not the only sign. */
+.deviation {
+  color: var(--danger);
+  font-weight: 700;
+}

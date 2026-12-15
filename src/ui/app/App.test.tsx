@@ -19,8 +19,13 @@ afterEach(cleanup);
 
 function renderAt(path: string, locale: 'he' | 'en' = 'he') {
   const { hook } = memoryLocation({ path });
-  // Only what the shell itself reads: the backup reminder on Today.
-  const services = { bus: new ChangeBus(), backup: { status: async () => ({ due: false }) } } as unknown as AppServices;
+  // Only what the shell itself reads: Today's day view and backup reminder.
+  const day = '2027-01-05';
+  const services = {
+    bus: new ChangeBus(),
+    backup: { status: async () => ({ due: false }) },
+    diary: { day: async () => ({ day, today: day, plan: null, entries: [], skippedMeals: [] }) },
+  } as unknown as AppServices;
   return render(
     <ServicesProvider services={services}>
       <I18nProvider locale={locale}>

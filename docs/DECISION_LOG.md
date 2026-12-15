@@ -84,6 +84,8 @@
 | [DL-72](#dl-72) | An amount from the wrong alternative was copied to an item without one | Import / parsing | Fixed |
 | [DL-73](#dl-73) | Deleting drafts and plans | Data / product | Decided (owner) |
 | [DL-74](#dl-74) | After import: a review screen, or straight to the menu | UX / product | Decided (owner) |
+| [DL-75](#dl-75) | What the first Today checklist does, and what waits for the food catalogue | Scope / UX | Decided |
+| [DL-76](#dl-76) | When a logged amount counts as a change from the plan | UX | Decided (owner) |
 
 ---
 
@@ -744,7 +746,7 @@
 - **Decision:** (b), the owner's choice. Every draft in the list has a delete button and shows when it was made, so two imports of the same file can be told apart. The plan in force has "delete plan". Both ask for confirmation. Deleting a plan deletes its versions, its open edit and its page images.
 - **What applies after deleting the plan in force:** the activation timeline is kept, and a deleted plan is skipped in it. So the plan that was in force before it applies again, and if there was none, no plan is in force. The confirmation says so.
 - **Why:** deleting is what she expected, and nothing depends on a plan yet: there is no daily logging. Skipping deleted plans in the timeline keeps the rule "which plan was in force on a day" in one place.
-- **Trade-off:** when the Today checklist exists, logged days will point at plan versions. Deleting a plan must then keep what was logged. Part 6 has to keep a copy of the logged items in the day itself, or refuse to delete a plan with logged days. Deletion is soft (`deletedAt`), as for other records.
+- **Trade-off:** logged days point at plan versions. Since part 6 this is safe: a diary entry is a snapshot (food name, planned and actual amount), so deleting a plan keeps what was logged; such entries show under "also logged" and can be removed (DL-75). Deletion is soft (`deletedAt`), as for other records.
 - **In one sentence:** "Drafts and plans can be deleted with confirmation; if the deleted plan was in force, the one before it comes back."
 - **Status:** decided and built (2026-12-15). **Links:** PLN-6, PLN-15, DAT-4, DL-69, DL-74.
 
@@ -757,3 +759,30 @@
 - **Trade-off:** editing the plan in force goes through a copy. Saving starts a new version from today, which is right for history but is one more idea to explain. The old review address redirects to the new one.
 - **In one sentence:** "There is no separate review screen any more: the import opens the plan itself, with the doubtful items marked, and tapping any item edits it."
 - **Status:** decided and built (2026-12-15); verified in headless Edge at iPhone size. **Links:** IMP-5, IMP-6, PLN-1, PLN-12, PLN-15, DL-65, DL-69.
+
+<a id="dl-75"></a>
+## DL-75 What the first Today checklist does, and what waits for the food catalogue
+- **Problem:** the checklist (part 6) has many requirements (CHK-1…CHK-15), and several need the food catalogue (part 7): substitutions, unplanned foods, calories. The owner wants to start using the app now.
+- **Options:** (a) build all of CHK-* at once, with stand-ins for the catalogue; (b) a first slice that covers a normal day by the plan, and add the rest with the catalogue; (c) wait for the catalogue.
+- **Decision:** (b). Built: the day's meals from the plan in force, one tap per option, "choose one" items, − / + on amounts in the plan's own unit, skipped and eaten-out meals, meal states, earlier days. Waiting for part 7: substitutions (CHK-4), unplanned foods (CHK-5), the actual product for "a portion of" items (CHK-13), calories and macros. Notes (CHK-9), "day fully logged" (CHK-12) and changing an amount by a fraction (CHK-3) come with the history screen.
+- **Smaller choices inside the slice:**
+  - "Skipped" and "eaten out" show only while nothing in the meal is checked, so a meal is never both eaten and skipped.
+  - − / + only on options with one part. An option with several parts ("bread + cheese") is a checkbox only, since a row cannot hold two steppers well.
+  - Entries point at the plan by keys, which stay the same in an edited copy (DL-31), so checkmarks survive a plan edit. Entries the current plan no longer shows, e.g. after the plan was deleted (DL-73), are listed under "also logged" and can be removed.
+  - Earlier days can be filled in; future days cannot. A day before the first plan has no checklist.
+  - Hebrew unit words agree with the number on screen ("1 פרוסה", "3 פרוסות"); the stored amount keeps the plan's word.
+- **Why:** a normal day by the plan is most days, and it works without nutrient data. Stand-ins for the catalogue would be thrown away in part 7.
+- **Trade-off:** until part 7 the day shows no calories, and anything outside the plan cannot be logged yet.
+- **In one sentence:** "The first checklist covers a normal day by the plan; anything that needs food data waits for the catalogue."
+- **Status:** decided and built (2026-12-15); verified in headless Edge at iPhone size, including a reload. **Links:** CHK-1…CHK-15, PLN-14, NUT-6, DL-31, DL-52, DL-54, DL-73.
+
+<a id="dl-76"></a>
+## DL-76 When a logged amount counts as a change from the plan
+- **Problem:** the owner wants a changed amount to stand out: if the plan says 100 g and she took 150 g, the 150 should be red, next to the plan's 100. For an exact amount that is clear. For "3–4 tablespoons" or "at least 3", logging 4 is not a change, but its text differs from the plan's text.
+- **Options:** (a) any logged amount whose text differs from the plan's; (b) only an amount outside what the plan allows: below the lower number or above the upper one; (c) every amount changed with − / +.
+- **Decision:** (b). The amount is red and bold, and "plan: 100 g" is written next to it in grey. Inside a range or a bound nothing is marked.
+- **Why:** it marks real departures from the plan, so red keeps its meaning. Writing the plan's amount next to it means colour is not the only sign (accessibility).
+- **Trade-off:** a range logged at its top end is not flagged, even if she meant to stay at the bottom.
+- **In one sentence:** "An amount outside what the plan allows is shown in red, with the plan's amount next to it; inside a range it is not a change."
+- **Status:** decided and built (2026-12-15). **Links:** CHK-8, CHK-15, DL-52, DL-54, DL-75.
+

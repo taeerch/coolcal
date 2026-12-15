@@ -6,6 +6,8 @@ import type { Id } from '../../domain/shared/id';
 import type { GoalChange, Settings, UserProfile } from '../../domain/profile/profile';
 import type { Measurement } from '../../domain/body/measurement';
 import type { Plan, PlanActivation, PlanVersion } from '../../domain/plan/plan';
+import type { DiaryEntry, MealStatus } from '../../domain/diary/diary';
+import type { DiaryDay } from '../../domain/shared/diaryDay';
 import type { StoredFile } from '../../domain/import/storedFile';
 import type { StoreDump } from '../../domain/backup/backup';
 import type { EncryptedEnvelope } from '../../domain/backup/envelope';
@@ -79,6 +81,14 @@ export interface PlanRepository {
   addActivation(activation: PlanActivation): Promise<void>;
 }
 
+/** The food diary of a day (CHK-*). Lists include soft-deleted records; the core filters them. */
+export interface DiaryRepository {
+  listEntries(day: DiaryDay): Promise<DiaryEntry[]>;
+  putEntry(entry: DiaryEntry): Promise<void>;
+  listMealStatuses(day: DiaryDay): Promise<MealStatus[]>;
+  putMealStatus(status: MealStatus): Promise<void>;
+}
+
 export interface Repositories {
   readonly profile: ProfileRepository;
   readonly settings: SettingsRepository;
@@ -87,6 +97,7 @@ export interface Repositories {
   readonly meta: MetaRepository;
   readonly plans: PlanRepository;
   readonly files: FileRepository;
+  readonly diary: DiaryRepository;
 }
 
 /**

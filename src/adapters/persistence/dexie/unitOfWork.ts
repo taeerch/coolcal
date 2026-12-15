@@ -1,5 +1,6 @@
 /** Dexie implementation of the repositories and the UnitOfWork (NFR-5: one transaction per use case). */
 import type { Repositories, UnitOfWork } from '../../../application/ports';
+import Dexie from 'dexie';
 import type { CoolcalDb } from './db';
 
 function repositories(db: CoolcalDb): Repositories {
@@ -62,6 +63,17 @@ function repositories(db: CoolcalDb): Repositories {
         await db.blobs.where('planVersionId').equals(versionId).delete();
       },
     },
+    diary: {
+      listEntries: (day) => db.diaryEntries.where('diaryDay').equals(day).sortBy('loggedAt'),
+      putEntry: async (e) => {
+        await db.diaryEntries.put(e);
+      },
+      listMealStatuses: (day) =>
+        db.mealStatuses.where('[diaryDay+mealKey]').between([day, Dexie.minKey], [day, Dexie.maxKey]).toArray(),
+      putMealStatus: async (st) => {
+        await db.mealStatuses.put(st);
+      },
+    },
   };
 }
 
@@ -76,6 +88,8 @@ export function dexieUnitOfWork(db: CoolcalDb): UnitOfWork {
     db.planVersions,
     db.planActivations,
     db.blobs,
+    db.diaryEntries,
+    db.mealStatuses,
   ];
   const repos = repositories(db);
   return {

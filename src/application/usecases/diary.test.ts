@@ -1,0 +1,285 @@
+// Today checklist use cases with in-memory storage (CHK-1…CHK-15). Synthetic plan content only.
+/* eslint-disable @typescript-eslint/no-non-null-assertion -- ids created by the setup in this file */
+import { describe, expect, it, vi } from 'vitest';
+import { memoryStorage } from '../../adapters/persistence/memory/unitOfWork';
+import type { DayTemplate } from '../../domain/plan/plan';
+import type { DiaryDay } from '../../domain/shared/diaryDay';
+import { formatUuidV7, type Id } from '../../domain/shared/id';
+import { ChangeBus } from '../changes';
+import type { Clock } from '../ports';
+import { diaryUseCases } from './diary';
+import { planUseCases } from './plan';
+import { profileUseCases } from './profile';
+
+const g = { kind: 'g' } as const;
+const slices = { kind: 'piece', label: 'slices' } as const;
+const tbsp = { kind: 'household', id: 'tbsp', label: 'tbsp' } as const;
+
+const template: DayTemplate = {
+  key: 'every',
+  name: 'Every day',
+  weekdays: [0, 1, 2, 3, 4, 5, 6],
+  meals: [
+    {
+      key: 'breakfast',
+      name: 'Breakfast',
+      optional: false,
+      allowEatenOut: false,
+      components: [
+        {
+          key: 'bread',
+          selection: { kind: 'chooseOne' },
+          options: [
+            {
+              key: 'slices',
+              parts: [
+                {
+                  foodText: 'synthetic bread',
+                  quantity: { kind: 'amount', amount: { kind: 'exact', value: 2 }, unit: slices },
+                },
+              ],
+              constraints: [],
+            },
+            {
+              key: 'crackers',
+              parts: [{ foodText: 'synthetic crackers', quantity: { kind: 'unquantified' } }],
+              constraints: [],
+            },
+          ],
+        },
+        {
+          key: 'spread',
+          selection: { kind: 'chooseOne' },
+          options: [
+            {
+              key: 'combo',
+              parts: [
+                {
+                  foodText: 'synthetic cheese',
+                  quantity: { kind: 'amount', amount: { kind: 'exact', value: 30 }, unit: g },
+                },
+                { foodText: 'synthetic vegetables', quantity: { kind: 'unlimited' } },
+              ],
+              constraints: [],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      key: 'lunch',
+      name: 'Lunch',
+      optional: false,
+      allowEatenOut: true,
+      components: [
+        {
+          key: 'grain',
+          selection: { kind: 'chooseOne' },
+          options: [
+            {
+              key: 'rice',
+              parts: [
+                {
+                  foodText: 'synthetic rice',
+                  quantity: { kind: 'amount', amount: { kind: 'range', min: 3, max: 4 }, unit: tbsp },
+                },
+              ],
+              constraints: [],
+            },
+            {
+              key: 'chicken',
+              parts: [
+                {
+                  foodText: 'synthetic chicken',
+                  quantity: { kind: 'amount', amount: { kind: 'exact', value: 180 }, unit: g },
+                },
+              ],
+              constraints: [],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+async function setup(withPlan = true) {
+  // 2027-01-05 10:00 local (UTC+2): diary day 2027-01-05.
+  const clock: Clock = { now: () => new Date('2027-01-05T08:00:00Z'), utcOffsetMinutes: () => 120 };
+  let n = 0;
+  const ids = { next: () => formatUuidV7(1_700_000_000_000 + n++, new Uint8Array(10)) };
+  const { uow } = memoryStorage();
+  const bus = new ChangeBus();
+  const storage = { status: async () => ({ persisted: true }), request: async () => true };
+  await profileUseCases({ uow, clock, ids, storage, bus }).completeOnboarding({
+    units: 'metric',
+    locale: 'he',
+    weightDevice: 'homeScale',
+    goal: 'cut',
+  });
+  const plans = planUseCases({ uow, clock, ids, bus });
+  let versionId: Id | undefined;
+  if (withPlan) {
+    versionId = await plans.createDraft({
+      name: 'Synthetic',
+      source: { kind: 'manual' },
+      instructions: [],
+      dayTemplates: [template],
+    });
+    await plans.activate(versionId, '2027-01-01' as DiaryDay);
+  }
+  return { diary: diaryUseCases({ uow, clock, ids, bus }), plans, bus, versionId };
+}
+
+const day = '2027-01-05' as DiaryDay;
+const opt = (mealKey: string, componentKey: string, optionKey: string) => ({ mealKey, componentKey, optionKey });
+const amounts = async (diary: Awaited<ReturnType<typeof setup>>['diary']) =>
+  (await diary.day(day)).entries.map((e) => {
+    const q = e.actual.quantity;
+    return `${e.foodName}:${q.kind === 'amount' && q.amount.kind === 'exact' ? q.amount.value : q.kind}`;
+  });
+
+describe('diary use cases', () => {
+  it('CHK-1: today’s plan, nothing logged yet', async () => {
+    const { diary } = await setup();
+    const view = await diary.day();
+    expect(view).toMatchObject({ day, today: day, entries: [], skippedMeals: [] });
+    expect(view.plan?.template?.key).toBe('every');
+  });
+
+  it('CHK-2/CHK-10: one tap logs the option as a snapshot; a second tap removes it; announces "diary"', async () => {
+    const { diary, bus, plans, versionId } = await setup();
+    const announced = vi.fn();
+    bus.subscribe(['diary'], announced);
+    expect(await diary.toggleOption(day, opt('breakfast', 'bread', 'slices'))).toEqual({ ok: true, value: undefined });
+    const [entry] = (await diary.day(day)).entries;
+    expect(entry).toMatchObject({
+      kind: 'planned',
+      foodName: 'synthetic bread',
+      prescribed: { kind: 'amount', amount: { kind: 'exact', value: 2 } },
+      actual: { quantity: { kind: 'amount', amount: { kind: 'exact', value: 2 }, unit: slices } },
+      plan: { versionId, mealKey: 'breakfast', componentKey: 'bread', optionKey: 'slices', partIndex: 0 },
+      nutrients: {},
+      tzOffsetMin: 120,
+    });
+    // The version is now in use (PLN-3).
+    expect((await plans.getVersion(versionId!))?.version.lockedAt).toBeDefined();
+    await diary.toggleOption(day, opt('breakfast', 'bread', 'slices'));
+    expect((await diary.day(day)).entries).toEqual([]);
+    expect(announced).toHaveBeenCalledTimes(2);
+  });
+
+  it('CHK-2: in a "choose one" item, checking an option unchecks the other', async () => {
+    const { diary } = await setup();
+    await diary.toggleOption(day, opt('breakfast', 'bread', 'slices'));
+    await diary.toggleOption(day, opt('breakfast', 'bread', 'crackers'));
+    expect(await amounts(diary)).toEqual(['synthetic crackers:unquantified']);
+  });
+
+  it('PLN-14: a composite option logs one entry per part', async () => {
+    const { diary } = await setup();
+    await diary.toggleOption(day, opt('breakfast', 'spread', 'combo'));
+    expect(await amounts(diary)).toEqual(['synthetic cheese:30', 'synthetic vegetables:unlimited']);
+    expect(await diary.stepOption(day, opt('breakfast', 'spread', 'combo'), 1)).toEqual({
+      ok: false,
+      error: 'noStepper',
+    });
+  });
+
+  it('CHK-15: − / + step in the plan’s unit; a range starts at its lower number; 0 removes the entry', async () => {
+    const { diary } = await setup();
+    const rice = opt('lunch', 'grain', 'rice');
+    await diary.stepOption(day, rice, 1);
+    expect(await amounts(diary)).toEqual(['synthetic rice:3']);
+    await diary.stepOption(day, rice, 1);
+    expect(await amounts(diary)).toEqual(['synthetic rice:4']);
+    for (let i = 0; i < 4; i++) await diary.stepOption(day, rice, -1);
+    expect(await amounts(diary)).toEqual([]);
+
+    const chicken = opt('lunch', 'grain', 'chicken');
+    await diary.stepOption(day, chicken, 1); // an exact amount: + on an unlogged row logs the amount + one step
+    expect(await amounts(diary)).toEqual(['synthetic chicken:190']);
+    await diary.stepOption(day, rice, 1); // choose one: the chicken goes
+    expect(await amounts(diary)).toEqual(['synthetic rice:3']);
+  });
+
+  it('CHK-6: a meal with nothing logged can be skipped; logging an item clears the skip', async () => {
+    const { diary } = await setup();
+    await diary.toggleSkip(day, 'lunch');
+    expect((await diary.day(day)).skippedMeals).toEqual(['lunch']);
+    await diary.toggleSkip(day, 'lunch');
+    expect((await diary.day(day)).skippedMeals).toEqual([]);
+    await diary.toggleSkip(day, 'lunch');
+    await diary.toggleOption(day, opt('lunch', 'grain', 'chicken'));
+    expect((await diary.day(day)).skippedMeals).toEqual([]);
+    expect(await diary.toggleSkip(day, 'lunch')).toEqual({ ok: false, error: 'mealHasEntries' });
+  });
+
+  it('CHK-14: "eaten out" replaces the meal’s items, and can be unticked', async () => {
+    const { diary } = await setup();
+    await diary.toggleSkip(day, 'lunch');
+    await diary.toggleEatenOut(day, 'lunch');
+    const view = await diary.day(day);
+    expect(view.skippedMeals).toEqual([]);
+    expect(view.entries).toMatchObject([{ kind: 'eatenOut', foodName: 'Lunch', plan: { mealKey: 'lunch' } }]);
+    await diary.toggleEatenOut(day, 'lunch');
+    expect((await diary.day(day)).entries).toEqual([]);
+    await diary.toggleOption(day, opt('breakfast', 'bread', 'slices'));
+    await diary.toggleOption(day, opt('lunch', 'grain', 'chicken'));
+    expect(await diary.toggleEatenOut(day, 'lunch')).toEqual({ ok: false, error: 'mealHasEntries' });
+  });
+
+  it('earlier days can be filled in; future days, unknown items and days without a plan are refused', async () => {
+    const { diary } = await setup();
+    const yesterday = '2027-01-04' as DiaryDay;
+    await diary.toggleOption(yesterday, opt('breakfast', 'bread', 'slices'));
+    expect((await diary.day(yesterday)).entries).toHaveLength(1);
+    expect((await diary.day(day)).entries).toEqual([]);
+    expect(await diary.toggleOption('2027-01-06' as DiaryDay, opt('breakfast', 'bread', 'slices'))).toEqual({
+      ok: false,
+      error: 'future',
+    });
+    expect(await diary.toggleOption(day, opt('breakfast', 'bread', 'nope'))).toEqual({ ok: false, error: 'notInPlan' });
+    expect(await diary.toggleSkip(day, 'dinner')).toEqual({ ok: false, error: 'notInPlan' });
+    expect(await diary.toggleOption('2026-12-31' as DiaryDay, opt('breakfast', 'bread', 'slices'))).toEqual({
+      ok: false,
+      error: 'noPlan',
+    });
+  });
+
+  it('DL-31: a checkmark survives an edit of the plan, since the copy keeps the keys', async () => {
+    const { diary, plans, versionId } = await setup();
+    await diary.toggleOption(day, opt('breakfast', 'bread', 'slices'));
+    const copy = await plans.editCopy(versionId!);
+    await plans.activate(copy!);
+    const view = await diary.day(day);
+    expect(view.plan?.version.id).toBe(copy);
+    expect(view.entries).toHaveLength(1);
+    await diary.toggleOption(day, opt('breakfast', 'bread', 'slices'));
+    expect((await diary.day(day)).entries).toEqual([]);
+  });
+
+  it('removeEntry deletes one entry; an unknown id changes nothing', async () => {
+    const { diary } = await setup();
+    await diary.toggleOption(day, opt('breakfast', 'spread', 'combo'));
+    const [first] = (await diary.day(day)).entries;
+    await diary.removeEntry(day, first!.id);
+    await diary.removeEntry(day, 'missing' as Id);
+    expect(await amounts(diary)).toEqual(['synthetic vegetables:unlimited']);
+  });
+
+  it('DL-73: what was logged stays when its plan is deleted', async () => {
+    const { diary, plans, versionId } = await setup();
+    await diary.toggleOption(day, opt('breakfast', 'bread', 'slices'));
+    await plans.deletePlan((await plans.getVersion(versionId!))!.plan.id);
+    const view = await diary.day(day);
+    expect(view.plan).toBeNull();
+    expect(view.entries.map((e) => e.foodName)).toEqual(['synthetic bread']);
+  });
+
+  it('with no plan in force, the day has no plan', async () => {
+    const { diary } = await setup(false);
+    expect((await diary.day()).plan).toBeNull();
+    expect(await diary.toggleSkip(day, 'lunch')).toEqual({ ok: false, error: 'noPlan' });
+  });
+});

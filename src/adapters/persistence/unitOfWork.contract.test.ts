@@ -175,6 +175,43 @@ describe.each(adapters)('UnitOfWork contract: %s', (_name, make) => {
     expect(await pages(32)).toHaveLength(1);
   });
 
+  it('diary: entries and skips by day, entries in the order they were logged (CHK-1)', async () => {
+    const uow = make();
+    const entry = (n: number, day: string, loggedAt: string) => ({
+      ...meta(n),
+      diaryDay: day as DiaryDay,
+      loggedAt: loggedAt as Instant,
+      tzOffsetMin: 120,
+      kind: 'planned' as const,
+      foodName: `synthetic ${n}`,
+      actual: { quantity: { kind: 'unlimited' as const } },
+      nutrients: {},
+    });
+    const skip = (n: number, day: string, mealKey: string) => ({
+      ...meta(n),
+      diaryDay: day as DiaryDay,
+      planVersionId: id(31),
+      mealKey,
+      status: 'skipped' as const,
+    });
+    await uow.write(async (r) => {
+      await r.diary.putEntry(entry(61, '2027-01-05', '2027-01-05T09:00:00.000Z'));
+      await r.diary.putEntry(entry(62, '2027-01-05', '2027-01-05T07:00:00.000Z'));
+      await r.diary.putEntry(entry(63, '2027-01-04', '2027-01-04T07:00:00.000Z'));
+      await r.diary.putMealStatus(skip(71, '2027-01-05', 'lunch'));
+      await r.diary.putMealStatus(skip(72, '2027-01-04', 'lunch'));
+    });
+    const day = '2027-01-05' as DiaryDay;
+    expect((await uow.read((r) => r.diary.listEntries(day))).map((e) => e.foodName)).toEqual([
+      'synthetic 62',
+      'synthetic 61',
+    ]);
+    expect((await uow.read((r) => r.diary.listMealStatuses(day))).map((s) => s.id)).toEqual([id(71)]);
+    // put replaces: a soft delete is a put with deletedAt.
+    await uow.write((r) => r.diary.putEntry({ ...entry(61, '2027-01-05', '2027-01-05T09:00:00.000Z'), deletedAt: at }));
+    expect((await uow.read((r) => r.diary.listEntries(day))).find((e) => e.id === id(61))?.deletedAt).toBe(at);
+  });
+
   it('a read transaction refuses to write', async () => {
     const uow = make();
     await expect(uow.read((r) => r.profile.put(profile))).rejects.toThrow();

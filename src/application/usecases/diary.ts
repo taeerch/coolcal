@@ -1,0 +1,286 @@
+/**
+ * Diary use cases for the Today checklist (CHK-1…CHK-15). Each write is one transaction and announces 'diary'.
+ * Logging a planned option writes one entry per part (PLN-14) as a snapshot of the plan's food and amount
+ * (NFR-6). In a "choose one" item, checking an option removes the others (CHK-2). Removing is a soft delete.
+ */
+import {
+  loggedQuantity,
+  loggedValue,
+  mealEntries,
+  optionEntries,
+  type DiaryEntry,
+  type MealStatus,
+} from '../../domain/diary/diary';
+import type { Component, Meal, PlanOption } from '../../domain/plan/plan';
+import { diaryDayOf, type DiaryDay } from '../../domain/shared/diaryDay';
+import type { Id } from '../../domain/shared/id';
+import { toInstant } from '../../domain/shared/instant';
+import { err, ok, type Result } from '../../domain/shared/result';
+import { step } from '../../domain/units/stepper';
+import type { ChangeBus } from '../changes';
+import type { Clock, IdGenerator, Repositories, UnitOfWork } from '../ports';
+import { planInForce, type PlanForDay } from './plan';
+
+export interface DiaryDeps {
+  readonly uow: UnitOfWork;
+  readonly clock: Clock;
+  readonly ids: IdGenerator;
+  readonly bus: ChangeBus;
+}
+
+/** Everything the Today screen shows for one diary day. */
+export interface DayView {
+  readonly day: DiaryDay;
+  /** The current diary day, so the screen knows whether `day` has ended */
+  readonly today: DiaryDay;
+  readonly plan: PlanForDay | null;
+  /** Live entries, oldest first */
+  readonly entries: readonly DiaryEntry[];
+  /** Meals skipped on purpose (CHK-6) */
+  readonly skippedMeals: readonly string[];
+}
+
+/** An option of the day's plan, by keys (DL-31). */
+export interface OptionRef {
+  readonly mealKey: string;
+  readonly componentKey: string;
+  readonly optionKey: string;
+}
+
+export type DiaryProblem = 'noPlan' | 'notInPlan' | 'future' | 'mealHasEntries' | 'noStepper';
+
+export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
+  async function today(r: Repositories): Promise<DiaryDay> {
+    const profile = await r.profile.get();
+    const at = clock.now();
+    return diaryDayOf(at, clock.utcOffsetMinutes(at), profile?.dayStartHour ?? 4);
+  }
+
+  async function userId(r: Repositories): Promise<Id> {
+    const value = await r.meta.get('userId');
+    if (!value) throw new Error('no local user yet: onboarding must come first');
+    return value as Id;
+  }
+
+  interface Found {
+    readonly plan: PlanForDay;
+    readonly meal: Meal;
+    readonly component?: Component;
+    readonly option?: PlanOption;
+  }
+
+  /** The plan of `day` and the meal (and option) a request points at. */
+  async function locate(
+    r: Repositories,
+    day: DiaryDay,
+    mealKey: string,
+    ref?: OptionRef,
+  ): Promise<Result<Found, DiaryProblem>> {
+    if (day > (await today(r))) return err('future');
+    const plan = await planInForce(r, day);
+    if (!plan?.template) return err('noPlan');
+    const meal = plan.template.meals.find((m) => m.key === mealKey);
+    if (!meal) return err('notInPlan');
+    if (!ref) return ok({ plan, meal });
+    const component = meal.components.find((c) => c.key === ref.componentKey);
+    const option = component?.options.find((o) => o.key === ref.optionKey);
+    if (!component || !option) return err('notInPlan');
+    return ok({ plan, meal, component, option });
+  }
+
+  /** Soft-deletes entries (CHK-10). */
+  async function remove(r: Repositories, entries: readonly DiaryEntry[]) {
+    const at = toInstant(clock.now());
+    for (const e of entries) await r.diary.putEntry({ ...e, deletedAt: at, updatedAt: at });
+  }
+
+  async function clearSkip(r: Repositories, day: DiaryDay, mealKey: string) {
+    const at = toInstant(clock.now());
+    for (const s of await r.diary.listMealStatuses(day))
+      if (s.mealKey === mealKey && !s.deletedAt) await r.diary.putMealStatus({ ...s, deletedAt: at, updatedAt: at });
+  }
+
+  async function lockVersion(r: Repositories, plan: PlanForDay) {
+    if (plan.version.lockedAt) return;
+    const at = toInstant(clock.now());
+    await r.plans.putVersion({ ...plan.version, lockedAt: at, updatedAt: at });
+  }
+
+  /** New entries for every part of an option, at the plan's amount (or `value` for a single-part option). */
+  async function logOption(r: Repositories, day: DiaryDay, found: Required<Found>, value?: number) {
+    const { plan, meal, component, option } = found;
+    const user = await userId(r);
+    const now = clock.now();
+    const at = toInstant(now);
+    const live = (await r.diary.listEntries(day)).filter((e) => !e.deletedAt);
+    // "Choose one": the other options of the item are unchecked (CHK-2).
+    if (component.selection.kind === 'chooseOne')
+      await remove(
+        r,
+        live.filter((e) => e.plan && 'componentKey' in e.plan && e.plan.componentKey === component.key),
+      );
+    for (const [partIndex, part] of option.parts.entries()) {
+      const quantity =
+        value !== undefined && part.quantity.kind === 'amount'
+          ? ({ kind: 'amount', amount: { kind: 'exact', value }, unit: part.quantity.unit } as const)
+          : loggedQuantity(part.quantity);
+      const entry: DiaryEntry = {
+        id: ids.next(),
+        userId: user,
+        createdAt: at,
+        updatedAt: at,
+        diaryDay: day,
+        loggedAt: at,
+        tzOffsetMin: clock.utcOffsetMinutes(now),
+        kind: 'planned',
+        plan: {
+          versionId: plan.version.id,
+          templateKey: plan.template?.key ?? '',
+          mealKey: meal.key,
+          componentKey: component.key,
+          optionKey: option.key,
+          partIndex,
+        },
+        ...(part.foodId && { foodId: part.foodId }),
+        foodName: part.foodText,
+        prescribed: part.quantity,
+        actual: { quantity },
+        // Unknown until the food catalogue exists (step 7): totals say "incomplete" (NUT-6).
+        nutrients: {},
+      };
+      await r.diary.putEntry(entry);
+    }
+    await clearSkip(r, day, meal.key);
+    await lockVersion(r, plan);
+  }
+
+  const write = async <T>(work: (r: Repositories) => Promise<Result<T, DiaryProblem>>) => {
+    const result = await uow.write(work);
+    if (result.ok) bus.publish(['diary']);
+    return result;
+  };
+
+  return {
+    /** The day to show (default today), its plan and what was logged (CHK-1). */
+    async day(day?: DiaryDay): Promise<DayView> {
+      return uow.read(async (r) => {
+        const now = await today(r);
+        const d = day ?? now;
+        const entries = (await r.diary.listEntries(d)).filter((e) => !e.deletedAt);
+        const skippedMeals = (await r.diary.listMealStatuses(d)).filter((s) => !s.deletedAt).map((s) => s.mealKey);
+        return { day: d, today: now, plan: await planInForce(r, d), entries, skippedMeals };
+      });
+    },
+
+    /** One tap on an option: logs it at the plan's amount, or, if it is logged, removes it (CHK-2, CHK-10). */
+    async toggleOption(day: DiaryDay, ref: OptionRef): Promise<Result<void, DiaryProblem>> {
+      return write(async (r) => {
+        const found = await locate(r, day, ref.mealKey, ref);
+        if (!found.ok) return found;
+        const logged = optionEntries(await r.diary.listEntries(day), ref.componentKey, ref.optionKey);
+        if (logged.length > 0) await remove(r, logged);
+        else await logOption(r, day, found.value as Required<Found>);
+        return ok(undefined);
+      });
+    },
+
+    /**
+     * − / + on a single-part option with an amount (CHK-2, CHK-15): steps the logged amount in the plan's
+     * unit; the first + logs the default; reaching 0 removes the entry.
+     */
+    async stepOption(day: DiaryDay, ref: OptionRef, direction: 1 | -1): Promise<Result<void, DiaryProblem>> {
+      return write(async (r) => {
+        const found = await locate(r, day, ref.mealKey, ref);
+        if (!found.ok) return found;
+        const part = found.value.option?.parts[0];
+        if (found.value.option?.parts.length !== 1 || part?.quantity.kind !== 'amount') return err('noStepper');
+        const [entry] = optionEntries(await r.diary.listEntries(day), ref.componentKey, ref.optionKey);
+        const next = step(loggedValue(entry), direction, part.quantity);
+        if (next === null) {
+          if (entry) await remove(r, [entry]);
+        } else if (entry) {
+          const at = toInstant(clock.now());
+          await r.diary.putEntry({
+            ...entry,
+            actual: { quantity: { kind: 'amount', amount: { kind: 'exact', value: next }, unit: part.quantity.unit } },
+            updatedAt: at,
+          });
+        } else await logOption(r, day, found.value as Required<Found>, next);
+        return ok(undefined);
+      });
+    },
+
+    /** Marks a meal skipped, or unmarks it (CHK-6). Only a meal with nothing logged can be skipped. */
+    async toggleSkip(day: DiaryDay, mealKey: string): Promise<Result<void, DiaryProblem>> {
+      return write(async (r) => {
+        const found = await locate(r, day, mealKey);
+        if (!found.ok) return found;
+        const statuses = (await r.diary.listMealStatuses(day)).filter((s) => s.mealKey === mealKey && !s.deletedAt);
+        if (statuses.length > 0) {
+          await clearSkip(r, day, mealKey);
+          return ok(undefined);
+        }
+        if (mealEntries(await r.diary.listEntries(day), mealKey).length > 0) return err('mealHasEntries');
+        const at = toInstant(clock.now());
+        const status: MealStatus = {
+          id: ids.next(),
+          userId: await userId(r),
+          createdAt: at,
+          updatedAt: at,
+          diaryDay: day,
+          planVersionId: found.value.plan.version.id,
+          mealKey,
+          status: 'skipped',
+        };
+        await r.diary.putMealStatus(status);
+        return ok(undefined);
+      });
+    },
+
+    /** "Eaten out" on a meal that allows it (CHK-14), or unticks it. Only a meal with nothing logged. */
+    async toggleEatenOut(day: DiaryDay, mealKey: string): Promise<Result<void, DiaryProblem>> {
+      return write(async (r) => {
+        const found = await locate(r, day, mealKey);
+        if (!found.ok) return found;
+        const mine = mealEntries(await r.diary.listEntries(day), mealKey);
+        const out = mine.filter((e) => e.kind === 'eatenOut');
+        if (out.length > 0) {
+          await remove(r, out);
+          return ok(undefined);
+        }
+        if (mine.length > 0) return err('mealHasEntries');
+        const { plan, meal } = found.value;
+        const now = clock.now();
+        const at = toInstant(now);
+        await r.diary.putEntry({
+          id: ids.next(),
+          userId: await userId(r),
+          createdAt: at,
+          updatedAt: at,
+          diaryDay: day,
+          loggedAt: at,
+          tzOffsetMin: clock.utcOffsetMinutes(now),
+          kind: 'eatenOut',
+          plan: { versionId: plan.version.id, templateKey: plan.template?.key ?? '', mealKey },
+          foodName: meal.name,
+          actual: { quantity: { kind: 'unquantified' } },
+          nutrients: {},
+        });
+        await clearSkip(r, day, mealKey);
+        await lockVersion(r, plan);
+        return ok(undefined);
+      });
+    },
+
+    /** Removes one entry, e.g. one the current plan no longer shows (CHK-10). */
+    async removeEntry(day: DiaryDay, entryId: Id): Promise<Result<void, DiaryProblem>> {
+      return write(async (r) => {
+        const entry = (await r.diary.listEntries(day)).find((e) => e.id === entryId && !e.deletedAt);
+        if (entry) await remove(r, [entry]);
+        return ok(undefined);
+      });
+    },
+  };
+}
+
+export type DiaryUseCases = ReturnType<typeof diaryUseCases>;
