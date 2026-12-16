@@ -120,6 +120,7 @@ const RECORD_SCHEMAS: Partial<Record<StoreName, z.ZodType>> = {
     sessionId: id.optional(),
     note: z.string().max(2000).optional(),
   }),
+  workoutDays: z.strictObject({ ...meta, diaryDay: day, value: z.literal('workout') }),
   meta: z.strictObject({ key: z.enum(['userId']), value: z.string().max(200) }),
   plans: planSchema,
   planVersions: planVersionSchema,

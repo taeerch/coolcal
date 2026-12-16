@@ -10,6 +10,7 @@ import type { Plan, PlanActivation, PlanVersion } from '../../../domain/plan/pla
 import type { StoredFile } from '../../../domain/import/storedFile';
 import type { DiaryEntry, MealStatus } from '../../../domain/diary/diary';
 import type { WaterEntry } from '../../../domain/water/water';
+import type { WorkoutDay } from '../../../domain/workout/workout';
 import type { Food, NutritionProfile } from '../../../domain/food/food';
 import { STORES, STORE_NAMES, type StoreDump, type StoreName } from '../../../domain/backup/backup';
 
@@ -110,6 +111,10 @@ export function memoryStorage(): MemoryStorage {
         listDay: async (day) => all<WaterEntry>('waterEntries').filter((e) => e.diaryDay === day),
         get: async (id) => all<WaterEntry>('waterEntries').find((e) => e.id === id),
         put: async (e) => put('waterEntries', e),
+      },
+      workouts: {
+        get: async (day) => copy(s.workoutDays.get(day) as WorkoutDay | undefined),
+        put: async (w) => put('workoutDays', w),
       },
     };
   };

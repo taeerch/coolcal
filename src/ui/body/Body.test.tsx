@@ -111,6 +111,36 @@ describe('the body tab (BOD-1…BOD-5, US-11)', () => {
     await waitFor(() => expect(screen.queryByRole('region', { name: 'היקף מותן' })).toBeNull());
   });
 
+  it('BOD-3/BOD-7: a weight chart with each device as its own series, over the chosen period', async () => {
+    const { body } = await renderBody();
+    await screen.findByRole('status');
+    const charts = screen.getByRole('region', { name: 'גרפים' });
+    // One seca weight so far: too few for a chart.
+    expect(within(charts).getAllByText('צריך לפחות 2 מדידות בתקופה כדי לצייר גרף.')).toHaveLength(2);
+    for (const [day, weight] of [
+      ['2027-01-08', 81.5],
+      ['2027-01-15', 81],
+    ] as const) {
+      await body.addSession({ day: day as never, device: 'homeScale', weightKg: weight });
+    }
+    await body.addSession({ day: '2027-01-19' as never, device: 'seca', weightKg: 80 });
+    const chart = await within(charts).findByRole('img', { name: named('גרף משקל, 3 חודשים. הקו המקווקו הוא המגמה.') });
+    expect(chart.querySelectorAll('g.series')).toHaveLength(2);
+    expect(chart.querySelectorAll('polyline')).toHaveLength(2);
+    expect(chart.querySelectorAll('line.trend')).toHaveLength(0); // 2 seca and 2 home weights: no trend yet
+    expect(within(charts).getByText('משקל ביתי')).toBeTruthy();
+    fireEvent.click(within(charts).getByRole('tab', { name: 'הכול' }));
+    expect(within(charts).getByRole('tab', { name: 'הכול' }).getAttribute('aria-selected')).toBe('true');
+    await body.addSession({ day: '2027-01-20' as never, device: 'homeScale', weightKg: 80.5 });
+    await waitFor(() =>
+      expect(
+        within(charts)
+          .getByRole('img', { name: (n: string) => n.replace(/[\u2068\u2069]/g, '').startsWith('גרף משקל') })
+          .querySelectorAll('line.trend'),
+      ).toHaveLength(1),
+    );
+  });
+
   it('BOD-2: the reminder intervals change, within 1 to 90 days', async () => {
     await renderBody();
     await screen.findByRole('status');

@@ -3,7 +3,7 @@
  * Part 2 needs only the record itself: the onboarding weight and waist become the first session (PRO-2).
  */
 import type { RecordMeta } from '../shared/record';
-import type { DiaryDay } from '../shared/diaryDay';
+import { addDays, type DiaryDay } from '../shared/diaryDay';
 import type { Id } from '../shared/id';
 import type { Instant } from '../shared/instant';
 
@@ -161,3 +161,45 @@ export function dueReminders(
   );
   return out;
 }
+
+// ---- Charts (BOD-3, BOD-4, DL-107) ----
+
+/** The periods a chart shows (BOD-3). */
+export type ChartRange = '3m' | '6m' | '1y' | 'all';
+export const CHART_RANGES: readonly ChartRange[] = ['3m', '6m', '1y', 'all'];
+const RANGE_DAYS: Record<Exclude<ChartRange, 'all'>, number> = { '3m': 91, '6m': 182, '1y': 365 };
+
+/** The first day a period shows, or undefined for all of it. */
+export function rangeStart(range: ChartRange, today: DiaryDay): DiaryDay | undefined {
+  return range === 'all' ? undefined : addDays(today, -RANGE_DAYS[range]);
+}
+
+/** The measurements of a series from `from` to `to` (both included; either may be open). */
+export function inRange(series: readonly Measurement[], from?: DiaryDay, to?: DiaryDay): Measurement[] {
+  return series.filter((m) => (!from || m.diaryDay >= from) && (!to || m.diaryDay <= to));
+}
+
+export interface TrendLine {
+  readonly from: { readonly day: DiaryDay; readonly value: number };
+  readonly to: { readonly day: DiaryDay; readonly value: number };
+}
+
+/**
+ * The straight line fitted to the last TREND_POINTS measurements, drawn between the first and the last of them;
+ * none below MIN_FOR_TREND or when they are all on one day (BOD-4).
+ */
+export function trendLine(series: readonly Measurement[]): TrendLine | undefined {
+  if (series.length < MIN_FOR_TREND) return undefined;
+  const recent = series.slice(-TREND_POINTS).map((m) => ({ day: m.diaryDay, value: m.value }));
+  const slope = slopePerDay(recent);
+  const first = recent[0];
+  const last = recent.at(-1);
+  if (slope === undefined || !first || !last) return undefined;
+  const mx = recent.reduce((a, p) => a + dayNumber(p.day), 0) / recent.length;
+  const my = recent.reduce((a, p) => a + p.value, 0) / recent.length;
+  const at = (d: DiaryDay) => my + slope * (dayNumber(d) - mx);
+  return { from: { day: first.day, value: at(first.day) }, to: { day: last.day, value: at(last.day) } };
+}
+
+/** Days since 1970, for placing a day on a time axis */
+export const dayIndex = dayNumber;

@@ -5,6 +5,9 @@ import type { Id } from '../shared/id';
 import type { Instant } from '../shared/instant';
 import {
   dueReminders,
+  inRange,
+  rangeStart,
+  trendLine,
   seriesOf,
   slopePerDay,
   summarizeSeries,
@@ -100,5 +103,28 @@ describe('reminders (BOD-2, US-11)', () => {
     expect(dueReminders(all, intervals, '2027-01-24' as DiaryDay)).toEqual([
       { schedule: 'seca', lastDay: '2027-01-10', daysSince: 14 },
     ]);
+  });
+});
+
+describe('charts (BOD-3, BOD-4)', () => {
+  it('a period starts 3, 6 or 12 months back, or not at all; the series is cut to it', () => {
+    const today = '2027-06-30' as DiaryDay;
+    expect(rangeStart('3m', today)).toBe('2027-03-31');
+    expect(rangeStart('6m', today)).toBe('2026-12-30');
+    expect(rangeStart('1y', today)).toBe('2026-06-30');
+    expect(rangeStart('all', today)).toBeUndefined();
+    const series = [m('2027-01-01', 80), m('2027-04-01', 79), m('2027-06-01', 78)];
+    expect(inRange(series, rangeStart('3m', today)).map((x) => x.value)).toEqual([79, 78]);
+    expect(inRange(series, undefined, '2027-04-01' as DiaryDay).map((x) => x.value)).toEqual([80, 79]);
+  });
+
+  it('the trend line runs between the first and last of the recent measurements, from 3 of them', () => {
+    expect(trendLine([m('2027-01-01', 80), m('2027-01-08', 79)])).toBeUndefined();
+    const line = trendLine([m('2027-01-01', 80), m('2027-01-08', 79), m('2027-01-15', 78)]);
+    expect(line?.from.day).toBe('2027-01-01');
+    expect(line?.from.value).toBeCloseTo(80);
+    expect(line?.to.day).toBe('2027-01-15');
+    expect(line?.to.value).toBeCloseTo(78);
+    expect(trendLine([m('2027-01-01', 80), m('2027-01-01', 79), m('2027-01-01', 78)])).toBeUndefined();
   });
 });

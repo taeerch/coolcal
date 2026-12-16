@@ -10,6 +10,7 @@ import { diaryUseCases } from '../../application/usecases/diary';
 import { foodUseCases } from '../../application/usecases/foods';
 import { planUseCases } from '../../application/usecases/plan';
 import { profileUseCases } from '../../application/usecases/profile';
+import { workoutUseCases } from '../../application/usecases/workout';
 import type { DayTemplate } from '../../domain/plan/plan';
 import type { DiaryDay } from '../../domain/shared/diaryDay';
 import { formatUuidV7 } from '../../domain/shared/id';
@@ -99,16 +100,22 @@ async function renderHistory() {
   await diary.toggleOption('2027-01-03' as DiaryDay, ref('m1'));
   await diary.toggleOption('2027-01-04' as DiaryDay, ref('m0'));
   await diary.toggleSkip('2027-01-04' as DiaryDay, 'm1');
+  // Workouts on Sunday and today, the day with no food yet (WRK-3, DL-108).
+  const workout = workoutUseCases({ uow, clock, ids, bus });
+  await workout.set('2027-01-03' as DiaryDay, true);
+  await workout.set('2027-01-05' as DiaryDay, true);
   const services = { bus, profile, plans, diary, foods } as unknown as AppServices;
+  const location = memoryLocation({ path: '/history', record: true });
   render(
     <ServicesProvider services={services}>
       <I18nProvider locale="he">
-        <Router hook={memoryLocation({ path: '/history' }).hook}>
+        <Router hook={location.hook}>
           <History />
         </Router>
       </I18nProvider>
     </ServicesProvider>,
   );
+  return { location };
 }
 
 const plain = (el: Element | null) => el?.textContent?.replace(/[⁨⁩]/g, '') ?? '';
@@ -125,18 +132,37 @@ describe('History (DIA-1, DIA-3, DIA-4)', () => {
     expect(row('חלבון')).toBe('חלבוןממוצע ליום: 150 גרםביעד: 1 מתוך 2 ימים');
     expect(row('שומן')).toBe('שומןממוצע ליום: 75 גרם');
     expect(plain(within(summary).getByText(/^ארוחות:/))).toBe('ארוחות: הושלם ✓ 3 · דילגתי 1');
+    expect(plain(within(summary).getByText(/^אימונים:/))).toBe('אימונים: 2 מתוך 3 ימים');
 
+    // DL-109: the week as a calendar, no long list; a day up to today opens on Today's screen.
     const days = screen.getByRole('region', { name: 'ימים' });
-    const links = within(days).getAllByRole('link');
-    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/day/2027-01-05', '/day/2027-01-04', '/day/2027-01-03']);
-    expect(plain(links[0] ?? null)).toBe('היוםאין נתונים');
-    expect(plain(links[1] ?? null)).toContain('900 קלוריות · 100 גרם חלבון');
-    expect(plain(links[1] ?? null)).toContain('ארוחות: 1/2דילגתי');
+    const links = within(days)
+      .getAllByRole('link')
+      .filter((l) => l.getAttribute('href')?.startsWith('/day/'));
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/day/2027-01-03', '/day/2027-01-04', '/day/2027-01-05']);
+    expect(links.map((l) => plain(l).trim())).toEqual(['3', '4', '5']);
+    expect(links.map((l) => l.getAttribute('aria-label')?.replace(/[\u2068\u2069]/g, ''))).toEqual([
+      'יום ראשון, 3.1: יש רישום, אימון',
+      'יום שני, 4.1: יש רישום',
+      'היום: אין נתונים, אימון',
+    ]);
+    expect(days.querySelectorAll('.day-cell.future')).toHaveLength(4);
     expect(screen.getByRole('button', { name: 'שבוע הבא' })).toHaveProperty('disabled', true);
     // DAT-7: the report for the days shown, up to today.
-    expect(screen.getByRole('link', { name: 'דוח לדיאטנית' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: 'ייצוא לדיאטנית (PDF או Excel)' }).getAttribute('href')).toBe(
       '/report?from=2027-01-03&to=2027-01-05',
     );
+  });
+
+  it('DL-109: a date field opens any day up to today', async () => {
+    const { location } = await renderHistory();
+    await screen.findByRole('region', { name: 'סיכום' });
+    const field = screen.getByLabelText('פתיחת תאריך') as HTMLInputElement;
+    expect(field.max).toBe('2027-01-05');
+    fireEvent.change(field, { target: { value: '2027-01-06' } });
+    expect(location.history?.at(-1)).toBe('/history');
+    fireEvent.change(field, { target: { value: '2026-11-20' } });
+    expect(location.history?.at(-1)).toBe('/day/2026-11-20');
   });
 
   it('moves to the week before, and to the month', async () => {
@@ -151,6 +177,13 @@ describe('History (DIA-1, DIA-3, DIA-4)', () => {
     expect(screen.getByRole('tab', { name: 'חודש' }).getAttribute('aria-selected')).toBe('true');
     expect(await screen.findByText('ינואר 2027')).toBeTruthy();
     expect(plain(await screen.findByText(/^ימים עם רישום/))).toContain('2 מתוך 5');
+    // The month as a calendar: 1 January 2027 is a Friday, under the week's sixth column.
+    const grid = screen.getByRole('region', { name: 'ימים' }).querySelector('.day-grid') as HTMLElement;
+    const cells = [...grid.children].slice(7);
+    expect(cells.slice(0, 5).every((c) => c.textContent === '')).toBe(true);
+    expect(plain(cells[5] ?? null)).toBe('1');
+    expect(cells.filter((c) => c.classList.contains('day-cell'))).toHaveLength(31);
+    expect(within(grid).getAllByRole('link')).toHaveLength(5);
     fireEvent.click(screen.getByRole('button', { name: 'חודש קודם' }));
     expect(await screen.findByText('דצמבר 2026')).toBeTruthy();
   });

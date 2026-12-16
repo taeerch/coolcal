@@ -5,6 +5,7 @@
  * A food from the catalogue can be eaten instead of an item (CHK-4), added to a meal or eaten outside meals
  * (CHK-5, DL-90). Removing is a soft delete.
  */
+import { didWorkout } from '../../domain/workout/workout';
 import {
   asksProduct,
   chosenProduct,
@@ -99,6 +100,7 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
       skippedMeals: skipped,
       ended: d < now,
       targets: plan?.version.targets ?? {},
+      workout: didWorkout(await r.workouts.get(d)),
     });
     return { meals, entries, summary };
   }

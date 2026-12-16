@@ -10,6 +10,7 @@ import { diaryUseCases } from '../../application/usecases/diary';
 import { foodUseCases } from '../../application/usecases/foods';
 import { bodyUseCases } from '../../application/usecases/body';
 import { waterUseCases } from '../../application/usecases/water';
+import { workoutUseCases } from '../../application/usecases/workout';
 import { planUseCases } from '../../application/usecases/plan';
 import { profileUseCases } from '../../application/usecases/profile';
 import type { DayTemplate } from '../../domain/plan/plan';
@@ -144,12 +145,14 @@ async function renderToday(withPlan = true, fishLabel = false, change = (t: DayT
   }
   const diary = diaryUseCases({ uow, clock, ids, bus });
   const water = waterUseCases({ uow, clock, ids, bus });
+  const workout = workoutUseCases({ uow, clock, ids, bus });
   const services = {
     bus,
     profile,
     plans,
     diary,
     water,
+    workout,
     foods,
     body: bodyUseCases({ uow, clock, ids, bus }),
     backup: { status: async () => ({ due: false }) },
@@ -164,7 +167,7 @@ async function renderToday(withPlan = true, fishLabel = false, change = (t: DayT
     </ServicesProvider>,
   );
   await screen.findByText(withPlan ? /מתוך/ : /עוד אין תפריט פעיל/);
-  return { diary, plans, profile, water };
+  return { diary, plans, profile, water, workout };
 }
 
 /** A meal's card, by the start of its heading (a meal by portion says so after its name). */
@@ -417,6 +420,20 @@ describe('the product of a portion or a capped item (CHK-13, DL-95), and a meal 
     await waitFor(() => expect(box('150 גרם דג').getAttribute('aria-checked')).toBe('true'));
     expect(macro('קלוריות').value).toBe('0');
     expect(within(lunch).queryByText('⁨180⁩ קלוריות')).toBeNull();
+  });
+});
+
+describe('the workout checkbox on Today (WRK-2, DL-108)', () => {
+  it('ticks and unticks the day shown', async () => {
+    const { workout } = await renderToday(false);
+    const box = (await screen.findByRole('checkbox', { name: 'היה אימון ביום הזה' })) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    await waitFor(() => expect(box.checked).toBe(true));
+    expect(await workout.day('2027-01-05' as DiaryDay)).toBe(true);
+    fireEvent.click(box);
+    await waitFor(() => expect(box.checked).toBe(false));
+    expect(await workout.day('2027-01-05' as DiaryDay)).toBe(false);
   });
 });
 

@@ -3,6 +3,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { WaterEntry } from '../../domain/water/water';
+import type { WorkoutDay } from '../../domain/workout/workout';
 import type { Measurement } from '../../domain/body/measurement';
 import type { DataStore, UnitOfWork } from '../../application/ports';
 import { STORES, STORE_NAMES } from '../../domain/backup/backup';
@@ -249,6 +250,20 @@ describe.each(adapters)('UnitOfWork contract: %s', (_name, make) => {
     ]);
     expect((await uow.read((r) => r.water.get(id(93))))?.diaryDay).toBe('2027-01-06');
     expect(await uow.read((r) => r.water.get(id(94)))).toBeUndefined();
+  });
+
+  it('workouts: one record per day, by day, a soft delete kept (WRK-2, DL-108)', async () => {
+    const uow = make();
+    const day = (d: string) => d as WorkoutDay['diaryDay'];
+    const record = (n: number, d: string): WorkoutDay => ({ ...meta(n), diaryDay: day(d), value: 'workout' });
+    await uow.write(async (r) => {
+      await r.workouts.put(record(95, '2027-01-05'));
+      await r.workouts.put(record(96, '2027-01-06'));
+      await r.workouts.put({ ...record(95, '2027-01-05'), deletedAt: at });
+    });
+    expect(await uow.read((r) => r.workouts.get(day('2027-01-05')))).toMatchObject({ id: id(95), deletedAt: at });
+    expect((await uow.read((r) => r.workouts.get(day('2027-01-06'))))?.id).toBe(id(96));
+    expect(await uow.read((r) => r.workouts.get(day('2027-01-07')))).toBeUndefined();
   });
 
   it('foods: a food and its profile versions (NUT-7, NUT-10)', async () => {

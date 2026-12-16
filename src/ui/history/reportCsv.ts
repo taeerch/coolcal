@@ -42,7 +42,18 @@ function kindOf(line: ReportLine, inMeal: boolean): MessageKey {
   return 'report.kind.planned';
 }
 
-export function reportCsv(days: readonly ReportDay[], options: { readonly water: boolean }, t: T): string {
+/** A measurement row: its day, what it is ("weight · seca") and the value with its unit, as shown (BOD-6). */
+export interface MeasurementRow {
+  readonly day: string;
+  readonly what: string;
+  readonly value: string;
+}
+
+export function reportCsv(
+  days: readonly ReportDay[],
+  options: { readonly water: boolean; readonly measurements?: readonly MeasurementRow[] },
+  t: T,
+): string {
   const quantity = (q: Parameters<typeof formatQuantity>[0]) => formatQuantity(q, t, plain);
   const header = [
     t('report.csv.date'),
@@ -102,6 +113,12 @@ export function reportCsv(days: readonly ReportDay[], options: { readonly water:
       undefined,
       ...(options.water ? [plain(d.waterMl / 1000, 2)] : []),
     ]);
+  }
+  // Workout days (WRK-3, DL-108), food logged or not.
+  for (const d of days)
+    if (d.summary.workout) rows.push([d.summary.day, undefined, undefined, t('report.kind.workout')]);
+  for (const m of options.measurements ?? []) {
+    rows.push([m.day, undefined, undefined, t('report.kind.measurement'), m.what, m.value]);
   }
   return BOM + rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
 }

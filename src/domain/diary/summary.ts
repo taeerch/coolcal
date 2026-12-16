@@ -27,6 +27,8 @@ export interface DaySummary {
   readonly meals: readonly { readonly name: string; readonly state: MealState }[];
   /** The targets in force that day (DL-93) */
   readonly targets: TargetSet;
+  /** The day is marked as a workout day (WRK-2, DL-108) */
+  readonly workout: boolean;
 }
 
 /** One day: its totals (a meal by portion left out, DL-96) and the state of its meals. */
@@ -38,6 +40,7 @@ export function summarizeDay(input: {
   /** The day is over (it is before today) */
   readonly ended: boolean;
   readonly targets: TargetSet;
+  readonly workout?: boolean;
 }): DaySummary {
   const live = input.entries.filter((e) => !e.deletedAt);
   const all = sumNutrients(countedEntries(live, input.meals).map((e) => e.nutrients));
@@ -51,11 +54,14 @@ export function summarizeDay(input: {
       state: mealState(m, live, input.skippedMeals.includes(m.key), dayInfo),
     })),
     targets: input.targets,
+    workout: input.workout ?? false,
   };
 }
 
 export interface PeriodSummary {
   readonly days: number;
+  /** Days marked as workout days (WRK-3, DL-108) */
+  readonly workouts: number;
   /** Days with something logged: the averages are over these only (DIA-3) */
   readonly logged: number;
   /** Per day, over the logged days; `incomplete` when some of them had items with no values */
@@ -92,5 +98,7 @@ export function summarizePeriod(days: readonly DaySummary[]): PeriodSummary {
   }
   const meals: Partial<Record<MealState, number>> = {};
   for (const d of logged) for (const m of d.meals) meals[m.state] = (meals[m.state] ?? 0) + 1;
-  return { days: days.length, logged: logged.length, average, targets, meals };
+  // Workouts count on every day of the period, logged food or not (WRK-3, DL-108).
+  const workouts = days.filter((d) => d.workout).length;
+  return { days: days.length, logged: logged.length, average, targets, meals, workouts };
 }

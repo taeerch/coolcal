@@ -13,6 +13,7 @@ import type { ImportUseCases } from '../../application/usecases/import';
 import type { PlanUseCases } from '../../application/usecases/plan';
 import type { ProfileUseCases } from '../../application/usecases/profile';
 import type { WaterUseCases } from '../../application/usecases/water';
+import type { WorkoutUseCases } from '../../application/usecases/workout';
 
 export interface AppServices {
   readonly profile: ProfileUseCases;
@@ -22,6 +23,7 @@ export interface AppServices {
   readonly diary: DiaryUseCases;
   readonly foods: FoodUseCases;
   readonly water: WaterUseCases;
+  readonly workout: WorkoutUseCases;
   readonly body: BodyUseCases;
   /** The share sheet or a download, for the dietitian report's CSV (DAT-3) */
   readonly files: FileSharing;

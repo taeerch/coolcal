@@ -1,24 +1,20 @@
 /**
- * The dietitian report (DAT-7, DAT-3, US-14): a range of days, oldest first, as a readable Hebrew page: the
- * period's summary, then each day with its meals, what was eaten in each (the plan's amount beside a changed one,
- * substitutions, additions, meals skipped or eaten out), the day's totals and, if chosen, the water. "Print or save
- * as PDF" prints this page (the browser makes the PDF, so Hebrew stays right to left, DL-12); "CSV for Excel" shares
- * the same rows as a file with a BOM. Only the chosen range and sections are in either.
+ * The dietitian report (DAT-7, DAT-3, US-14, BOD-6): a range of days and what goes in. The screen shows only the
+ * choice and the period's summary; the report itself is a file (owner, DL-110): a PDF made on the device (two taps:
+ * "make", then "share", so the share sheet opens inside a tap, DL-61) and a CSV of the same rows with a BOM.
  */
 import { useCallback, useState } from 'react';
 import { Link, useSearch } from 'wouter';
-import type { ReportDay, ReportLine } from '../../domain/diary/report';
-import { SUMMARY_NUTRIENTS } from '../../domain/diary/summary';
-import { hasTarget } from '../../domain/nutrition/progress';
-import { roundNutrient } from '../../domain/nutrition/nutrients';
+import { inRange } from '../../domain/body/measurement';
 import { addDays, isDiaryDay, type DiaryDay } from '../../domain/shared/diaryDay';
 import { useQuery, useServices } from '../app/services';
 import { useI18n } from '../i18n/I18nProvider';
-import type { MessageKey } from '../i18n/messages';
 import { formatQuantity } from '../plan/format';
-import { targetText } from '../today/MacroCard';
+import { renderPdf } from '../pdf/render';
+import { useValue } from '../body/Body';
 import { Summary } from './History';
 import { reportCsv } from './reportCsv';
+import { reportBlocks, seriesName } from './reportDocument';
 
 /** The default range: the last two weeks (US-14). */
 const DEFAULT_DAYS = 14;
@@ -34,7 +30,7 @@ export function Report() {
   );
   return (
     <section className="screen report">
-      <header className="screen-header no-print">
+      <header className="screen-header">
         <h1>{t('report.title')}</h1>
       </header>
       {calendar.status === 'ready' ? (
@@ -46,9 +42,15 @@ export function Report() {
   );
 }
 
+type Pdf =
+  | { status: 'idle' }
+  | { status: 'making' }
+  | { status: 'ready'; bytes: Uint8Array; pages: number }
+  | { status: 'failed' };
+
 function ReportFor({ today }: { today: DiaryDay }) {
-  const { t, locale } = useI18n();
-  const { diary, files } = useServices();
+  const { t, num, locale } = useI18n();
+  const { diary, files, body } = useServices();
   // History opens the report for the period it shows: /report?from=…&to=…
   const params = new URLSearchParams(useSearch());
   const given = (k: string) => {
@@ -59,29 +61,97 @@ function ReportFor({ today }: { today: DiaryDay }) {
   const [to, setTo] = useState<DiaryDay>(given('to') ?? today);
   const [details, setDetails] = useState(true);
   const [water, setWater] = useState(true);
+  const [measures, setMeasures] = useState(true);
+  const [pdf, setPdf] = useState<Pdf>({ status: 'idle' });
   const [shared, setShared] = useState<'shared' | 'downloaded' | null>(null);
+  // A change of dates or sections makes a PDF already made out of date.
+  const change =
+    <V,>(set: (v: V) => void) =>
+    (v: V) => {
+      set(v);
+      setPdf({ status: 'idle' });
+      setShared(null);
+    };
+
+  const bodyData = useQuery(
+    ['body', 'settings'],
+    useCallback(() => body.overview(), [body]),
+  );
+  // Only the measurements in the range (DAT-7), each series on its own (BOD-7).
+  const measured =
+    bodyData.status === 'ready'
+      ? bodyData.data.series
+          .map((s) => ({ key: s.key, points: inRange(s.points, from, to) }))
+          .filter((s) => s.points.length > 0)
+      : [];
+  const units = bodyData.status === 'ready' ? bodyData.data.units : 'metric';
+  const value = useValue(units);
 
   const problem = from > to ? 'report.problem.order' : addDays(from, MAX_DAYS) <= to ? 'report.problem.long' : null;
   const data = useQuery(
-    ['diary', 'plan', 'water'],
+    ['diary', 'plan', 'water', 'workout'],
     useCallback(async () => (problem ? null : diary.report(from, to)), [diary, from, to, problem]),
   );
   const date = (d: DiaryDay, options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`));
-  const short = (d: DiaryDay) => date(d, { day: 'numeric', month: 'numeric', year: 'numeric' });
   const days = data.status === 'ready' && data.data ? data.data.days : null;
 
-  const shareCsv = async () => {
+  const makePdf = async () => {
     if (!days) return;
-    // Built from what is on the screen, before any await, so the share sheet opens inside the tap (DL-61).
-    const text = reportCsv(days, { water }, t);
-    const outcome = await files.save({ name: `coolcal-report-${from}-${to}.csv`, text, type: 'text/csv' });
+    setPdf({ status: 'making' });
+    setShared(null);
+    try {
+      const blocks = reportBlocks(
+        { from, to, today, days, measured, options: { details, water, measurements: measures } },
+        {
+          t,
+          num,
+          longDay: (d) => date(d, { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' }),
+          shortDay: (d) => date(d, { day: 'numeric', month: 'numeric', year: 'numeric' }),
+          chartDay: (d) => date(d, { day: 'numeric', month: 'numeric' }),
+          value,
+          quantity: (q) => formatQuantity(q, t, num),
+        },
+      );
+      const made = await renderPdf(blocks, (page, of) => t('report.pdf.page', { page, of }));
+      setPdf({ status: 'ready', ...made });
+    } catch {
+      setPdf({ status: 'failed' });
+    }
+  };
+
+  const save = async (file: Parameters<typeof files.save>[0]) => {
+    const outcome = await files.save(file);
     setShared(outcome === 'cancelled' ? null : outcome);
+  };
+
+  const sharePdf = () => {
+    if (pdf.status !== 'ready') return;
+    void save({ name: `coolcal-report-${from}-${to}.pdf`, bytes: pdf.bytes, type: 'application/pdf' });
+  };
+
+  const shareCsv = () => {
+    if (!days) return;
+    // Built before any await, so the share sheet opens inside the tap (DL-61).
+    const rows = measures
+      ? measured.flatMap((s) =>
+          s.points.map((m) => ({
+            day: m.diaryDay,
+            what: seriesName(m.kind, m.device, t),
+            value: value(m.kind, m.value),
+          })),
+        )
+      : [];
+    void save({
+      name: `coolcal-report-${from}-${to}.csv`,
+      text: reportCsv(days, { water, measurements: rows }, t),
+      type: 'text/csv',
+    });
   };
 
   return (
     <>
-      <div className="panel no-print report-controls">
+      <div className="panel report-controls">
         <div className="row">
           <label>
             {t('report.from')}
@@ -89,7 +159,7 @@ function ReportFor({ today }: { today: DiaryDay }) {
               type="date"
               value={from}
               max={today}
-              onChange={(e) => isDiaryDay(e.target.value) && setFrom(e.target.value)}
+              onChange={(e) => isDiaryDay(e.target.value) && change(setFrom)(e.target.value)}
             />
           </label>
           <label>
@@ -98,19 +168,23 @@ function ReportFor({ today }: { today: DiaryDay }) {
               type="date"
               value={to}
               max={today}
-              onChange={(e) => isDiaryDay(e.target.value) && setTo(e.target.value)}
+              onChange={(e) => isDiaryDay(e.target.value) && change(setTo)(e.target.value)}
             />
           </label>
         </div>
         <fieldset>
           <legend>{t('report.sections')}</legend>
           <label className="check">
-            <input type="checkbox" checked={details} onChange={(e) => setDetails(e.target.checked)} />
+            <input type="checkbox" checked={details} onChange={(e) => change(setDetails)(e.target.checked)} />
             {t('report.details')}
           </label>
           <label className="check">
-            <input type="checkbox" checked={water} onChange={(e) => setWater(e.target.checked)} />
+            <input type="checkbox" checked={water} onChange={(e) => change(setWater)(e.target.checked)} />
             {t('report.water')}
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={measures} onChange={(e) => change(setMeasures)(e.target.checked)} />
+            {t('report.measurements')}
           </label>
         </fieldset>
         {problem && (
@@ -119,168 +193,44 @@ function ReportFor({ today }: { today: DiaryDay }) {
           </p>
         )}
         <div className="actions">
-          <button type="button" className="primary" disabled={!days} onClick={() => window.print()}>
-            {t('report.print')}
-          </button>
-          <button type="button" className="secondary" disabled={!days} onClick={() => void shareCsv()}>
+          {pdf.status === 'ready' ? (
+            <button type="button" className="primary" onClick={sharePdf}>
+              {t('report.pdf.share')}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="primary"
+              disabled={!days || pdf.status === 'making'}
+              onClick={() => void makePdf()}
+            >
+              {t(pdf.status === 'making' ? 'report.pdf.making' : 'report.pdf.make')}
+            </button>
+          )}
+          <button type="button" className="secondary" disabled={!days} onClick={shareCsv}>
             {t('report.csv')}
           </button>
         </div>
-        <p className="hint">{t('report.printHint')}</p>
-        {shared && (
-          <p className="muted" role="status">
-            {t(shared === 'shared' ? 'report.shared' : 'report.downloaded')}
-          </p>
-        )}
+        <p className="muted" role="status">
+          {pdf.status === 'ready' && t('report.pdf.ready', { n: pdf.pages })}
+          {pdf.status === 'failed' && t('report.pdf.failed')}
+          {shared && ` ${t(shared === 'shared' ? 'report.shared' : 'report.downloaded')}`}
+        </p>
+        <p className="hint">{t('report.pdf.hint')}</p>
         <Link href="/history">{t('report.back')}</Link>
       </div>
-
       {days && (
-        <article className="report-body" aria-labelledby="report-heading">
-          <h2 id="report-heading">
-            {t('report.heading', { from: short(from), to: short(days.at(-1)?.summary.day ?? to) })}
-          </h2>
-          <p className="muted small-print">{t('report.made', { when: short(today) })}</p>
-          <Targets days={days} />
+        <>
+          <p className="muted">
+            {t('report.heading', {
+              from: date(from, { day: 'numeric', month: 'numeric', year: 'numeric' }),
+              to: date(days.at(-1)?.summary.day ?? to, { day: 'numeric', month: 'numeric', year: 'numeric' }),
+            })}
+          </p>
           <Summary days={days.map((d) => d.summary)} />
-          {days.map((d) => (
-            <Day
-              key={d.summary.day}
-              day={d}
-              label={date(d.summary.day, { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' })}
-              details={details}
-              water={water}
-            />
-          ))}
-          {days.length === 0 && <p className="muted">{t('history.noData')}</p>}
-        </article>
+        </>
       )}
       {data.status === 'error' && <p role="alert">{t('error.generic')}</p>}
     </>
   );
-}
-
-/** The targets in force on the last day of the range that had any (DL-93). */
-function Targets({ days }: { days: readonly ReportDay[] }) {
-  const { t, num } = useI18n();
-  const targets = [...days].reverse().find((d) => SUMMARY_NUTRIENTS.some((n) => hasTarget(d.summary.targets[n])))
-    ?.summary.targets;
-  if (!targets) return null;
-  const list = SUMMARY_NUTRIENTS.flatMap((n) => {
-    const target = targets[n];
-    if (!target || !hasTarget(target)) return [];
-    const value = (v: number) => t(UNIT[n], { n: num(roundNutrient(n, v)) });
-    return [`${t(`macros.${n}`)}: ${targetText(target, value, t)}`];
-  });
-  return <p>{t('report.targets', { list: list.join(' · ') })}</p>;
-}
-
-const UNIT = {
-  energyKcal: 'history.unit.energyKcal',
-  protein: 'history.unit.grams',
-  carbohydrate: 'history.unit.grams',
-  fat: 'history.unit.grams',
-} as const satisfies Record<string, MessageKey>;
-
-function Day(props: { day: ReportDay; label: string; details: boolean; water: boolean }) {
-  const { t, num } = useI18n();
-  const { summary, meals, outside, waterMl } = props.day;
-  const totals = SUMMARY_NUTRIENTS.map((n) => {
-    const total = summary.totals[n];
-    const v = t(UNIT[n], { n: num(roundNutrient(n, total.value)) });
-    return `${t(`macros.${n}`)} ${total.incomplete ? t('macros.atLeast', { v }) : v}`;
-  });
-  const states = meals.map((m) => `${m.name}: ${t(`report.state.${m.state}`)}`);
-
-  return (
-    <section className="report-day" aria-label={props.label}>
-      <h3>{props.label}</h3>
-      {!summary.logged ? (
-        <p className="muted">{t('history.noData')}</p>
-      ) : (
-        <>
-          <p className="report-totals">{totals.join(' · ')}</p>
-          {props.details ? (
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">{t('report.col.food')}</th>
-                  <th scope="col">{t('report.col.amount')}</th>
-                  <th scope="col">{t('macros.energyKcal')}</th>
-                  <th scope="col">{t('macros.protein')}</th>
-                </tr>
-              </thead>
-              {meals.map((m) => (
-                <tbody key={m.name}>
-                  <tr className="report-meal">
-                    <th scope="rowgroup" colSpan={4}>
-                      {m.name} · {t(`report.state.${m.state}`)}
-                      {m.byPortion && ` · ${t('report.byPortion')}`}
-                    </th>
-                  </tr>
-                  {m.lines.map((l, i) => (
-                    <Line key={i} line={l} inMeal />
-                  ))}
-                </tbody>
-              ))}
-              {outside.length > 0 && (
-                <tbody>
-                  <tr className="report-meal">
-                    <th scope="rowgroup" colSpan={4}>
-                      {t('report.outside')}
-                    </th>
-                  </tr>
-                  {outside.map((l, i) => (
-                    <Line key={i} line={l} inMeal={false} />
-                  ))}
-                </tbody>
-              )}
-            </table>
-          ) : (
-            <p className="small-print">{states.join(' · ')}</p>
-          )}
-        </>
-      )}
-      {props.water && waterMl > 0 && (
-        <p className="small-print">{t('report.waterDrunk', { total: num(waterMl / 1000, 2) })}</p>
-      )}
-    </section>
-  );
-}
-
-function Line({ line, inMeal }: { line: ReportLine; inMeal: boolean }) {
-  const { t, num } = useI18n();
-  const mark = lineMark(line, inMeal);
-  const value = (n: 'energyKcal' | 'protein') => {
-    const v = line.nutrients[n];
-    if (typeof v !== 'number') return '—';
-    const text =
-      n === 'energyKcal' ? num(roundNutrient(n, v)) : t('history.unit.grams', { n: num(roundNutrient(n, v)) });
-    return line.estimate ? t('report.estimate', { v: text }) : text;
-  };
-  return (
-    <tr>
-      <td>
-        <bdi>{line.foodName}</bdi>
-        {mark && <span className="muted"> ({t(mark)})</span>}
-        {line.note && <span className="muted"> · {line.note}</span>}
-      </td>
-      <td>
-        {formatQuantity(line.actual, t, num)}
-        {line.planned && (
-          <span className="deviation"> ({t('report.planned', { q: formatQuantity(line.planned, t, num) })})</span>
-        )}
-      </td>
-      <td>{value('energyKcal')}</td>
-      <td>{value('protein')}</td>
-    </tr>
-  );
-}
-
-/** What kind of line it is, when it is not simply the plan's item (CHK-4, CHK-5, CHK-14). */
-export function lineMark(line: ReportLine, inMeal: boolean): MessageKey | null {
-  if (line.kind === 'substitution') return 'report.kind.substitution';
-  if (line.kind === 'eatenOut') return 'report.kind.eatenOut';
-  if (line.kind === 'unplanned' && inMeal) return 'report.kind.added';
-  return null;
 }

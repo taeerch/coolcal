@@ -6,6 +6,7 @@
 import Dexie, { type Table } from 'dexie';
 import type { GoalChange, Settings, UserProfile } from '../../../domain/profile/profile';
 import type { WaterEntry } from '../../../domain/water/water';
+import type { WorkoutDay } from '../../../domain/workout/workout';
 import type { Measurement } from '../../../domain/body/measurement';
 import type { Plan, PlanActivation, PlanVersion } from '../../../domain/plan/plan';
 import type { StoredFile } from '../../../domain/import/storedFile';
@@ -56,6 +57,7 @@ export class CoolcalDb extends Dexie {
   declare nutritionProfiles: Table<NutritionProfile, string>;
   declare mealStatuses: Table<MealStatus, string>;
   declare waterEntries: Table<WaterEntry, string>;
+  declare workoutDays: Table<WorkoutDay, string>;
 
   constructor(name: string = DB_NAME) {
     super(name);

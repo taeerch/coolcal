@@ -8,7 +8,11 @@ import { useCallback, useState } from 'react';
 import { Link } from 'wouter';
 import type { BodyOverview, Series, SessionField, SessionInput } from '../../application/usecases/body';
 import {
+  CHART_RANGES,
+  inRange,
   MIN_FOR_TREND,
+  rangeStart,
+  type ChartRange,
   type Due,
   type Measurement,
   type MeasurementDevice,
@@ -19,12 +23,13 @@ import { displayUnitSymbol, fromDisplayUnit, toDisplayUnit, type UnitSystem } fr
 import { useQuery, useServices } from '../app/services';
 import { TextField, parseNumberInput } from '../components/fields';
 import { useI18n } from '../i18n/I18nProvider';
+import { TrendChart } from './TrendChart';
 import type { MessageKey } from '../i18n/messages';
 
 type Device = SessionInput['device'];
 
 /** How a kind is shown: in the user's units for mass and length, as a percentage for body fat. */
-function shown(kind: MeasurementKind, units: UnitSystem) {
+export function shown(kind: MeasurementKind, units: UnitSystem) {
   if (kind === 'bodyFatPct') return { symbol: '%' as const, to: (v: number) => v, from: (v: number) => v };
   const quantity = kind === 'waist' ? 'length' : 'bodyMass';
   return {
@@ -51,7 +56,7 @@ const SYMBOL_KEY: Record<Symbol, MessageKey> = {
 };
 
 /** "78.4 ק״ג" in the user's units */
-function useValue(units: UnitSystem) {
+export function useValue(units: UnitSystem) {
   const { t, num } = useI18n();
   return (kind: MeasurementKind, canonical: number, signed = false) => {
     const s = shown(kind, units);
@@ -100,6 +105,7 @@ export function Body() {
             </div>
           )}
           {data.data.series.length === 0 && <p className="muted">{t('body.empty')}</p>}
+          {data.data.series.length > 0 && <Charts overview={data.data} />}
           {data.data.series.map((s) => (
             <SeriesCard key={`${s.key.kind}-${s.key.device}`} series={s} units={data.data.units} />
           ))}
@@ -214,7 +220,7 @@ function SessionForm({ device, overview, onDone }: { device: Device; overview: B
   );
 }
 
-function seriesTitle(kind: MeasurementKind, device: MeasurementDevice, t: ReturnType<typeof useI18n>['t']) {
+export function seriesTitle(kind: MeasurementKind, device: MeasurementDevice, t: ReturnType<typeof useI18n>['t']) {
   return kind === 'waist' ? t('body.kind.waist') : `${t(`body.kind.${kind}`)} · ${t(`body.device.${device}`)}`;
 }
 
@@ -407,5 +413,54 @@ export function MeasurementReminders() {
         </div>
       ))}
     </>
+  );
+}
+
+/** BOD-3: a chart per kind over the chosen period; the weight shows each device as its own series (BOD-7). */
+function Charts({ overview }: { overview: BodyOverview }) {
+  const { t, locale } = useI18n();
+  const value = useValue(overview.units);
+  const [range, setRange] = useState<ChartRange>('3m');
+  const from = rangeStart(range, overview.today);
+  const date = (d: DiaryDay) =>
+    new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'numeric', timeZone: 'UTC' }).format(
+      new Date(`${d}T12:00:00Z`),
+    );
+  const kinds: readonly MeasurementKind[] = ['weight', 'waist', 'bodyFatPct', 'muscleMass'];
+  return (
+    <section className="panel" aria-labelledby="charts-heading">
+      <h2 id="charts-heading">{t('body.charts')}</h2>
+      <div className="segmented" role="tablist" aria-label={t('body.range')}>
+        {CHART_RANGES.map((r) => (
+          <button key={r} type="button" role="tab" aria-selected={range === r} onClick={() => setRange(r)}>
+            {t(`body.range.${r}`)}
+          </button>
+        ))}
+      </div>
+      {kinds.map((kind) => {
+        const series = overview.series
+          .filter((s) => s.key.kind === kind)
+          .map((s) => ({ label: t(`body.device.${s.key.device}`), points: inRange(s.points, from) }))
+          .filter((s) => s.points.length > 0);
+        if (series.length === 0) return null;
+        const count = series.reduce((a, s) => a + s.points.length, 0);
+        const title = t(`body.kind.${kind}`);
+        return (
+          <div key={kind} className="chart-block">
+            <h3>{title}</h3>
+            {count < 2 ? (
+              <p className="muted small-print">{t('body.chartFew')}</p>
+            ) : (
+              <TrendChart
+                series={series}
+                format={(v) => value(kind, v)}
+                date={date}
+                label={t('body.chartLabel', { what: title, range: t(`body.range.${range}`) })}
+              />
+            )}
+          </div>
+        );
+      })}
+    </section>
   );
 }

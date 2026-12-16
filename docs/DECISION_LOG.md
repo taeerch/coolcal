@@ -116,6 +116,10 @@
 | [DL-104](#dl-104) | The dietitian report: a range of days, printed to PDF by the browser, and the same rows as CSV | Product / platform | Decided; iPhone print check pending |
 | [DL-105](#dl-105) | The same food in several meals: one product, entered once, each item with its own amount | Product / UX | Decided |
 | [DL-106](#dl-106) | Body measurements, first slice: sessions, per-device series, reminders that start with the first measurement | Product | Decided |
+| [DL-107](#dl-107) | Measurement charts drawn by the app, and the measurements in the dietitian report | Product / architecture | Decided |
+| [DL-108](#dl-108) | Workouts as one checkbox a day, counted in History and the report | Product | Decided |
+| [DL-109](#dl-109) | History without a long list of days: the summary, a small calendar and a date field | Product / UX | Decided |
+| [DL-110](#dl-110) | The report's PDF is drawn on the device and shared as a file, not printed; the report is not shown in full on the screen | Product / platform | Decided; iPhone check pending |
 
 ---
 
@@ -1134,7 +1138,7 @@
 - **Why:** the browser lays out Hebrew right to left and with real fonts, which PDF libraries do poorly. One row per food lets the dietitian filter and sum in Excel. Opening from History saves picking dates for the common case.
 - **Trade-off:** the PDF takes two taps on the iPhone (print, then share). Whether `window.print()` opens from the app added to the Home Screen is **not verified on her iPhone**. If it does not, the fallback is to share the report as an HTML file. The report has no charts yet.
 - **In one sentence:** "The report is a page in the app for the days she picks; the browser prints it to a Hebrew PDF, and the same rows go out as a CSV that Excel opens in Hebrew."
-- **Status:** decided and built (2026-12-16); **iPhone check pending** (print → share as PDF, CSV through the share sheet, opened in Excel). **Links:** DAT-3, DAT-7, US-14, DL-12, DL-61, DL-96, DL-102, NUT-6.
+- **Status:** decided and built (2026-12-16); **the PDF part is superseded by DL-110**: the owner found that the PDF export does not work on her iPhone. CSV check in Excel still pending. **Links:** DAT-3, DAT-7, US-14, DL-12, DL-61, DL-96, DL-102, DL-110, NUT-6.
 
 ## DL-105 The same food in several meals: one product, entered once, each item with its own amount
 - **Problem:** the owner: the same product appears in several meals (one can of a product at dinner, two cans at lunch). The amounts differ, but the values per can are the same, and she had to enter them in each meal. Two causes: a product was linked to one item only (DL-78 carries an edit only to the same meal on another day type), and "קופסאות" was not read as the plural of "קופסה", so "2 cans" did not use the can's size.
@@ -1162,3 +1166,49 @@
 - **Trade-off:** no charts yet; the trend is a number. Charts (BOD-3), the measurements in the dietitian report (BOD-6) and the period choice (3 months, 6 months, a year) come in the next slice.
 - **In one sentence:** "Measurements are entered by session, followed per device with the change and a simple trend, and remind only for the devices she uses."
 - **Status:** decided and built (2026-12-16). **Links:** BOD-1, BOD-2, BOD-4, BOD-5, BOD-7, BOD-8, US-11, PRO-4, Q-19, Q-22.
+
+## DL-107 Measurement charts drawn by the app, and the measurements in the dietitian report
+- **Problem:** BOD-3 asks for trend charts over 3 months, 6 months, a year and all time; BOD-6 for the measurements in a form to share (DAT-7). Open choices: a chart library or our own drawing; how the home scale and the seca appear on one weight chart (BOD-7); which trend line; and how the measurements join the report.
+- **Options:** for drawing, (a) a chart library (tens of kilobytes, a new dependency), or (b) a small SVG drawn by the app; for the weight, (a) one line, or (b) a line per device on the same axes; for the report, (a) a separate measurements report, or (b) a section of the dietitian report for the same dates.
+- **Decision:**
+  - (b) for drawing: a plain SVG, the time axis left → right in both languages (DL-39), the highest and lowest values and the first and last dates on the axes, a dashed straight line for the trend over the last six measurements (the same fit as BOD-4's number, DL-106), and a text description for a screen reader.
+  - (b) for the weight: home scale and seca as two lines of different colour and mark, with a legend. They are never joined.
+  - On the body tab a "charts" panel with the period (3 months by default, 6 months, a year, all), one chart per kind; with fewer than two points in the period, a line saying so.
+  - (b) for the report: a "measurements" checkbox (on by default) adds, for the report's dates, a chart per kind, each device's values with their dates, and the change over the period. The CSV gets a "measurement" row per value, in the user's units.
+- **Why:** the charts needed are simple and the app must stay small (NFR budget); a library would add a dependency for four lines. The dietitian sees food and body over the same days in one page.
+- **Trade-off:** no zoom or tapping a point for its value; the values are listed under the chart instead (the body tab's list, the report's lines). Measurements before the report's start are left out, so the change is over the period only.
+- **In one sentence:** "The app draws its own simple charts, a line per device, and the dietitian report shows the measurements of the same days."
+- **Status:** decided and built (2026-12-16). **Links:** BOD-3, BOD-4, BOD-6, BOD-7, DAT-3, DAT-7, DL-39, DL-104, DL-106.
+
+## DL-108 Workouts as one checkbox a day, counted in History and the report
+- **Problem:** the owner wants to follow how many workouts she does: "a checkbox that only marks whether there was a workout that day". WRK-1…WRK-3 describe an A/B program, a log of A, B or rest, and A/B alternation.
+- **Options:** (a) build WRK-1…WRK-3 as written; (b) one checkbox a day now, with the record shaped so A/B can be added later; (c) leave workouts for later.
+- **Decision:** (b).
+  - On Today, under water: "there was a workout this day", for the day shown (not a day that has not come). Unticking keeps the record, soft-deleted (CHK-10).
+  - History's summary: "workouts: N of M days" for the week or month, counted on every day, food logged or not. The dietitian report: "worked out" under the day, and a "workout" row in the CSV.
+  - One record per diary day (the `workoutDays` store, keyed by the day), `value: 'workout'`; it joins the strict backup check. No record is "no data", not a rest day.
+- **Why:** it is what she asked for and takes one tap; an A/B program is more than she needs now. `value` leaves room for 'A', 'B' and 'rest' (WRK-1, WRK-2), and the day record for exercises later (WRK-4).
+- **Trade-off:** no rest days, no kind of workout, no duration; WRK-1, WRK-2's A/B and WRK-3's alternation wait.
+- **In one sentence:** "One tap marks a workout day, and History and the report count them."
+- **Status:** decided and built (2026-12-16), owner request. **Links:** WRK-1…WRK-4, US-10, CHK-10, DAT-7.
+
+## DL-109 History without a long list of days: the summary, a small calendar and a date field
+- **Problem:** the owner: a long page with the whole history in detail makes no sense; better to export it, or to pick a date or a week and see that. "Even a week seems a lot to me. Maybe just a summary and quick access to specific dates." History showed the summary and then every day of the week or month as a row with its calories, protein and meal tags.
+- **Options:** (a) keep the list, shorter rows; (b) the summary, then the period as a calendar of day numbers that open the day, and a date field for any date; (c) the summary only, with a date field.
+- **Decision:** (b). Week or month as before, the summary on top (with the workouts, DL-108), then "days" as a calendar of seven columns: a day with something logged is tinted, a workout has a dot, today is outlined, days to come are greyed and cannot be opened. A tap opens the day on Today's screen (DIA-1, DIA-2). "Open a date" opens any day up to today. The detail goes out as a file: "export for the dietitian (PDF or Excel)" (DL-110).
+- **Why:** the calendar shows at a glance which days were logged, in a few lines even for a month, and a day is one tap away; the details already have a home on Today's screen and in the report.
+- **Trade-off:** the calories and meals of each day are no longer seen side by side; they are one tap away, or in the report.
+- **In one sentence:** "History is a summary and a calendar; a tap on a day opens it, and the details go out as a report."
+- **Status:** decided and built (2026-12-16), owner request. **Links:** DIA-1, DIA-2, DIA-3, DL-102, DL-108, DL-110.
+
+## DL-110 The report's PDF is drawn on the device and shared as a file, not printed; the report is not shown in full on the screen
+- **Problem:** the owner: "the PDF export does not work." DL-104 relied on the browser's print window (`window.print()`), and its trade-off said this was not verified in the app added to the Home Screen; most likely it does nothing there. She also does not want the long detailed page on the screen (DL-109).
+- **Options:** (a) a PDF library with an embedded Hebrew font (a new dependency, and right-to-left text and mixed numbers done by hand); (b) share the report as an HTML file; (c) draw each A4 page on a canvas, where the browser lays out the Hebrew as it does on the screen, and put the page pictures into a PDF written by the app (a few dozen lines, no library).
+- **Decision:** (c).
+  - The report screen shows only the dates, the sections and the period's summary. "Make a PDF" lays the report out (title, targets, summary, measurements with their charts, then the days: a table per day with its meals) on A4 pages with page numbers, and "share the PDF" opens the share sheet (two taps, like the backup, so the sheet opens inside a tap, DL-61). A change of dates or sections asks for a new PDF. "CSV for Excel" stays as it was.
+  - Runs of days with nothing to show become one line ("no data: 1.12–15.12").
+  - Each page is a JPEG of about 144 dpi (around 100 KB a page). The canvas follows the same bidirectional rules as the screen; checked side by side in Edge.
+- **Why:** it works wherever a canvas works, needs no font file and no dependency, and the pages look like the app. A library would mean shipping a Hebrew font and doing the text direction ourselves.
+- **Trade-off:** the PDF's text is a picture: it cannot be selected or searched, and it is larger than a text PDF. The share sheet's handling of a PDF file on her iPhone is **not verified yet**; if sharing is refused, the app downloads the file instead.
+- **In one sentence:** "The app draws the report's pages itself and shares them as a PDF file, because printing does not work in the app on the iPhone."
+- **Status:** decided and built (2026-12-16); **iPhone check pending** (make → share → open the PDF in WhatsApp or Files). **Links:** DAT-7, US-14, DL-12, DL-61, DL-104, DL-109.

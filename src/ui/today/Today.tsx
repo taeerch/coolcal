@@ -30,6 +30,7 @@ import { MeasurementReminders } from '../body/Body';
 import { MacroCard } from './MacroCard';
 import { ProductLine } from './ProductLine';
 import { WaterCard } from './WaterCard';
+import { WorkoutCard } from './WorkoutCard';
 import { AddFoodButton, AlternativeStep, OutsideRow, SnacksCard } from './OutsidePlan';
 import type { FoodView } from '../../application/usecases/foods';
 import { searchWords } from '../../domain/food/reference';
@@ -136,6 +137,7 @@ export function Today({ initialDay }: { initialDay?: DiaryDay } = {}) {
       {view.status === 'error' && <p role="alert">{t('error.generic')}</p>}
       {data && <MacroCard view={data} />}
       {data && <WaterCard day={data.day} />}
+      {data && <WorkoutCard day={data.day} />}
       {data && <DayBody view={data} />}
       {data && <SnacksCard day={data.day} entries={data.entries} />}
     </section>

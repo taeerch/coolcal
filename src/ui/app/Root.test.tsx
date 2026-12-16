@@ -16,6 +16,7 @@ import { diaryUseCases } from '../../application/usecases/diary';
 import { foodUseCases } from '../../application/usecases/foods';
 import { bodyUseCases } from '../../application/usecases/body';
 import { waterUseCases } from '../../application/usecases/water';
+import { workoutUseCases } from '../../application/usecases/workout';
 import { importUseCases } from '../../application/usecases/import';
 import { formatUuidV7 } from '../../domain/shared/id';
 import { Root } from './Root';
@@ -40,7 +41,7 @@ function renderApp(path = '/') {
   const saved: { name: string; text: string }[] = [];
   const files: FileSharing = {
     save: async (f) => {
-      saved.push(f);
+      if ('text' in f) saved.push(f);
       return 'shared';
     },
   };
@@ -83,6 +84,7 @@ function renderApp(path = '/') {
           water: waterUseCases({ uow, clock, ids, bus }),
           files,
           body: bodyUseCases({ uow, clock, ids, bus }),
+          workout: workoutUseCases({ uow, clock, ids, bus }),
         }}
       />
     </Router>,

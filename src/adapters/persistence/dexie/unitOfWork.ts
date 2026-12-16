@@ -96,6 +96,12 @@ function repositories(db: CoolcalDb): Repositories {
         await db.waterEntries.put(e);
       },
     },
+    workouts: {
+      get: (day) => db.workoutDays.get(day),
+      put: async (w) => {
+        await db.workoutDays.put(w);
+      },
+    },
   };
 }
 
@@ -115,6 +121,7 @@ export function dexieUnitOfWork(db: CoolcalDb): UnitOfWork {
     db.foods,
     db.nutritionProfiles,
     db.waterEntries,
+    db.workoutDays,
   ];
   const repos = repositories(db);
   return {

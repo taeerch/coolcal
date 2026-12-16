@@ -17,6 +17,7 @@ const summary = (day: string, logged: boolean, incomplete = false): DaySummary =
   totals: { energyKcal: total(250.4, incomplete), protein: total(12.34), carbohydrate: total(0), fat: total(3) },
   meals: [],
   targets: {},
+  workout: false,
 });
 
 const days: ReportDay[] = [

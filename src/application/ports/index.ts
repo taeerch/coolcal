@@ -10,6 +10,7 @@ import type { DiaryEntry, MealStatus } from '../../domain/diary/diary';
 import type { Food, NutritionProfile } from '../../domain/food/food';
 import type { ReferenceSet } from '../../domain/food/reference';
 import type { WaterEntry } from '../../domain/water/water';
+import type { WorkoutDay } from '../../domain/workout/workout';
 import type { DiaryDay } from '../../domain/shared/diaryDay';
 import type { StoredFile } from '../../domain/import/storedFile';
 import type { StoreDump } from '../../domain/backup/backup';
@@ -111,6 +112,12 @@ export interface WaterRepository {
   put(entry: WaterEntry): Promise<void>;
 }
 
+/** Days with a workout (WRK-2, DL-108), one record per diary day, soft-deleted when unticked. */
+export interface WorkoutRepository {
+  get(day: DiaryDay): Promise<WorkoutDay | undefined>;
+  put(day: WorkoutDay): Promise<void>;
+}
+
 export interface Repositories {
   readonly profile: ProfileRepository;
   readonly settings: SettingsRepository;
@@ -122,6 +129,7 @@ export interface Repositories {
   readonly diary: DiaryRepository;
   readonly foods: FoodRepository;
   readonly water: WaterRepository;
+  readonly workouts: WorkoutRepository;
 }
 
 /**
@@ -158,11 +166,12 @@ export interface BackupCrypto {
 export interface FileSharing {
   /** 'cancelled' = the user closed the share sheet without saving */
   /** `type` is the file's media type; default JSON (a backup) */
-  save(file: {
-    readonly name: string;
-    readonly text: string;
-    readonly type?: string;
-  }): Promise<'shared' | 'downloaded' | 'cancelled'>;
+  /** A file is text (a backup, a CSV) or bytes (a PDF, DL-110) */
+  save(
+    file: { readonly name: string; readonly type?: string } & (
+      { readonly text: string } | { readonly bytes: Uint8Array }
+    ),
+  ): Promise<'shared' | 'downloaded' | 'cancelled'>;
 }
 
 /**

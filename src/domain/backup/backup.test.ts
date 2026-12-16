@@ -35,6 +35,7 @@ const dump: StoreDump = {
   // A store whose feature is not built yet: any record with its key
   coffeeEntries: [{ id: id(5), name: 'synthetic coffee', anything: { nested: true } }],
   waterEntries: [{ ...meta(6), diaryDay: '2027-01-05', at, ml: 250 }],
+  workoutDays: [{ ...meta(7), diaryDay: '2027-01-05', value: 'workout' }],
   foods: [
     {
       ...meta(10),
@@ -163,6 +164,7 @@ describe('parseBackup (DAT-2, T7)', () => {
     ['a store that is not a list', (d: any) => (d.stores.coffeeEntries = {})],
     ['a drink of an impossible size (HYD-2)', (d: any) => (d.stores.waterEntries[0].ml = 99999)],
     ['a drink with a field it does not have', (d: any) => (d.stores.waterEntries[0].note = 'x')],
+    ['a workout day of an unknown kind (DL-108)', (d: any) => (d.stores.workoutDays[0].value = 'yoga')],
     ['an extra top-level field', (d: any) => (d.extra = 1)],
     ['a missing exportedAt', (d: any) => delete d.exportedAt],
     ['an extra field in a diary entry', (d: any) => (d.stores.diaryEntries[0].admin = true)],
