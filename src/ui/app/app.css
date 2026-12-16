@@ -1244,3 +1244,36 @@ details > summary {
 .trend-chart .legend-label {
   color: var(--ink);
 }
+
+/* Coffee (COF-1, DL-111). */
+.coffee-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 8px;
+}
+.coffee-type-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-block: 8px;
+  border-block-end: 1px solid var(--line);
+}
+.coffee-editor {
+  padding-block: 8px;
+}
+
+/*
+ * A list that opens shows about three rows and scrolls inside its own small window, so the page does not grow
+ * (owner, DL-112). The fourth row peeks out to say there is more.
+ */
+.scroll-box {
+  max-block-size: 11rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding-inline: 6px;
+  margin-block: 6px;
+}

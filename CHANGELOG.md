@@ -4,6 +4,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 
 ## [Unreleased]
 ### Changed
+- **Lists that open scroll in a small window** (owner, DL-112): an item's options, food search results, the day's water and coffee, all measurements and similar lists show about three rows and scroll inside.
 - **History is a summary and a calendar** (owner, DL-109): the long list of days is gone; the week or month is a small calendar (logged days tinted, workouts dotted) whose days open on Today's screen, and "open a date" opens any day.
 - **The dietitian report's PDF is made on the device** (owner, DL-110): printing did not work on her iPhone; "make a PDF", then "share the PDF" sends an A4 file through the share sheet. The report screen shows only the choices and the summary; days with no data are put together in one line.
 - **A new PDF gives exactly its menu** (owner, DL-99): an import adds nothing from the plan before (no alternatives added on Today, no "by portion" mark); only product links are remembered (DL-97). The foods added stay among "your foods" in the search.
@@ -29,6 +30,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 - PDF import: an alternative without an amount takes the nearest amount before it in the line, not the first one; it is still marked for checking. Found in the owner's first import of her real plan (IMP-4, DL-72).
 
 ### Added
+- **Coffee** (COF-1, COF-2, COF-4, DL-111): on Today a button per coffee type logs a cup; types (name, cup size, additions such as milk or sugar from the foods, with an amount) are set in Settings; a cup's additions count once, as one entry outside meals, deleted with the cup; coffee can count toward the day's drinking.
 - **Workouts** (owner, DL-108, WRK-2/WRK-3 simplified): a checkbox on Today, "there was a workout this day"; History counts the workout days of the week or month, and the dietitian report marks them (also in the CSV).
 - **Measurement charts and the measurements in the report** (BOD-3, BOD-6, DL-107): on the body tab a chart per kind for 3 months, 6 months, a year or all, each device its own line, with a dashed trend line; the dietitian report adds the measurements of its dates (chart, values, change), and its CSV a row per measurement.
 - **Body measurements** (BOD-1, BOD-2, BOD-4, BOD-5, BOD-7, BOD-8, DL-106): a home weigh-in or a seca session (weight, waist, body fat, muscle mass), a card per device with the latest value, the change since the last and the first, and a trend from three measurements; reminders on the body tab and Today once a schedule has started; every measurement can be corrected or deleted.

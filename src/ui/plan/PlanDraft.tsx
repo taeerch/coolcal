@@ -421,7 +421,7 @@ function Editor({ plan, version, inForce }: { plan: Plan; version: PlanVersion; 
       {ignored && ignored.length > 0 && (
         <details className="panel">
           <summary>{t('review.ignored', { count: ignored.length })}</summary>
-          <ul className="plain-list">
+          <ul className="plain-list scroll-box">
             {ignored.map((l) => (
               <li key={`${l.page}-${l.line}`}>
                 <span className="muted">{t(`review.ignored.${l.reason}` as MessageKey)}: </span>

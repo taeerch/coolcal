@@ -59,6 +59,8 @@ export interface DiaryEntry extends RecordMeta {
   /** For the amount eaten; an absent or null nutrient is unknown, never 0 (NUT-6) */
   readonly nutrients: NutrientValues;
   readonly note?: string;
+  /** The cup of coffee whose additions this entry counts (COF-2, DL-111); deleted with it */
+  readonly linkedCoffeeId?: Id;
 }
 
 /** Only an explicit skip is stored (CHK-6, CHK-7). */
@@ -200,7 +202,8 @@ export function additions(entries: readonly DiaryEntry[], mealKey: string): Diar
 
 /** Foods eaten outside meals: snacks (CHK-5). */
 export function snacks(entries: readonly DiaryEntry[]): DiaryEntry[] {
-  return live(entries).filter((e) => e.kind === 'unplanned' && !e.plan);
+  // A cup of coffee's additions are shown with the coffee, not as a snack (DL-111); they still count.
+  return live(entries).filter((e) => e.kind === 'unplanned' && !e.plan && !e.linkedCoffeeId);
 }
 
 /** Live entries of the day that no meal of the given plan template accounts for (e.g. the plan changed). */

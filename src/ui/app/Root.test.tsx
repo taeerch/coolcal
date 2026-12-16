@@ -17,6 +17,7 @@ import { foodUseCases } from '../../application/usecases/foods';
 import { bodyUseCases } from '../../application/usecases/body';
 import { waterUseCases } from '../../application/usecases/water';
 import { workoutUseCases } from '../../application/usecases/workout';
+import { coffeeUseCases } from '../../application/usecases/coffee';
 import { importUseCases } from '../../application/usecases/import';
 import { formatUuidV7 } from '../../domain/shared/id';
 import { Root } from './Root';
@@ -85,12 +86,13 @@ function renderApp(path = '/') {
           files,
           body: bodyUseCases({ uow, clock, ids, bus }),
           workout: workoutUseCases({ uow, clock, ids, bus }),
+          coffee: coffeeUseCases({ uow, clock, ids, bus }),
         }}
       />
     </Router>,
   );
   const laterDays = (days: number) => (now = new Date(now.getTime() + days * 86_400_000));
-  return { profile, backup, saved, laterDays };
+  return { profile, backup, saved, laterDays, foods };
 }
 
 const field = (name: RegExp) => screen.getByLabelText(name);
@@ -138,6 +140,64 @@ describe('first run (PRO-1, PRO-5, I18N-1)', () => {
     expect(state.profile?.heightCm).toBe(165);
     expect(state.goal).toBe('cut');
     await waitFor(async () => expect((await profile.storageStatus()).persisted).toBe(true));
+  });
+});
+
+describe('coffee types in Settings (COF-1, COF-2, COF-4, DL-111)', () => {
+  it('a new type with milk from the foods, its calories, and coffee counted as drinking', async () => {
+    const { foods } = renderApp('/settings');
+    fireEvent.click(await screen.findByRole('radio', { name: 'ירידה במשקל' }));
+    fireEvent.click(screen.getByRole('button', { name: 'להתחיל' }));
+    const milk = await foods.saveLabel({
+      name: 'חלב סינתטי',
+      basisUnit: 'ml',
+      energyKcal: 60,
+      protein: 3,
+      carbohydrate: 5,
+      fat: 3,
+      servings: [],
+    });
+    expect(milk.ok).toBe(true);
+    const section = await screen.findByRole('region', { name: 'קפה' });
+    expect(
+      within(section)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent?.replace(/[\u2068\u2069]/g, '')),
+    ).toEqual(['קפה שחור · 200 מ"ל · 0 קלוריותעריכה', 'אספרסו · 30 מ"ל · 0 קלוריותעריכה']);
+
+    fireEvent.click(within(section).getByRole('button', { name: '+ סוג קפה חדש' }));
+    const editor = within(section).getByRole('group', { name: 'סוג קפה' });
+    fireEvent.change(within(editor).getByLabelText('שם'), { target: { value: 'הפוך' } });
+    fireEvent.change(within(editor).getByLabelText('גודל הכוס (מ"ל)'), { target: { value: '250' } });
+    fireEvent.click(within(editor).getByRole('button', { name: '+ תוספת (חלב, סוכר…)' }));
+    fireEvent.change(within(editor).getByLabelText('חיפוש תוספת'), { target: { value: 'חלב' } });
+    fireEvent.click(await within(editor).findByRole('button', { name: /חלב סינתטי/ }));
+    // 100 ml of milk at first: 60 kcal; 150 ml: 90.
+    expect((await within(editor).findByRole('status')).textContent?.replace(/[\u2068\u2069]/g, '')).toBe('60 קלוריות');
+    fireEvent.change(within(editor).getByLabelText(/כמות/), { target: { value: '150 מ"ל' } });
+    fireEvent.click(within(editor).getByRole('button', { name: 'הוספה' }));
+    expect(await within(editor).findByText(/חלב סינתטי · 150 מ"ל/)).toBeTruthy();
+    fireEvent.click(within(editor).getByRole('button', { name: 'שמירה' }));
+    await waitFor(() => expect(within(section).queryByRole('group', { name: 'סוג קפה' })).toBeNull());
+    expect(
+      within(section)
+        .getAllByRole('listitem')
+        .at(-1)
+        ?.textContent?.replace(/[\u2068\u2069]/g, ''),
+    ).toBe('הפוך · 250 מ"ל · חלב סינתטי 150 מ"ל · 90 קלוריותעריכה');
+
+    // A type without a name is not saved.
+    fireEvent.click(within(section).getAllByRole('button', { name: 'עריכה' })[0] as HTMLElement);
+    fireEvent.change(within(section).getByLabelText('שם'), { target: { value: '' } });
+    fireEvent.click(within(section).getByRole('button', { name: 'שמירה' }));
+    expect(await within(section).findByText('צריך שם לסוג הקפה.')).toBeTruthy();
+    fireEvent.click(within(section).getByRole('button', { name: 'מחיקת הסוג' }));
+    await waitFor(() => expect(within(section).getAllByRole('listitem')).toHaveLength(2));
+
+    const counts = within(section).getByLabelText('קפה נספר בשתייה של היום') as HTMLInputElement;
+    expect(counts.checked).toBe(false);
+    fireEvent.click(counts);
+    await waitFor(() => expect(counts.checked).toBe(true));
   });
 });
 

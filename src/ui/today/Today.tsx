@@ -31,6 +31,7 @@ import { MacroCard } from './MacroCard';
 import { ProductLine } from './ProductLine';
 import { WaterCard } from './WaterCard';
 import { WorkoutCard } from './WorkoutCard';
+import { CoffeeCard } from './CoffeeCard';
 import { AddFoodButton, AlternativeStep, OutsideRow, SnacksCard } from './OutsidePlan';
 import type { FoodView } from '../../application/usecases/foods';
 import { searchWords } from '../../domain/food/reference';
@@ -137,6 +138,7 @@ export function Today({ initialDay }: { initialDay?: DiaryDay } = {}) {
       {view.status === 'error' && <p role="alert">{t('error.generic')}</p>}
       {data && <MacroCard view={data} />}
       {data && <WaterCard day={data.day} />}
+      {data && <CoffeeCard day={data.day} />}
       {data && <WorkoutCard day={data.day} />}
       {data && <DayBody view={data} />}
       {data && <SnacksCard day={data.day} entries={data.entries} />}
@@ -396,7 +398,7 @@ function ItemList(props: {
               return (
                 <>
                   {query.trim() !== '' && <p className="list-heading">{t('today.pick.inItem')}</p>}
-                  <ul className="pick-list">
+                  <ul className="pick-list scroll-box">
                     {list.map((o) => {
                       const text = formatOption(o, t, num);
                       const isLogged = props.logged.includes(o.key);

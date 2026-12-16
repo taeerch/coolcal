@@ -2,6 +2,7 @@
  * Profile, preferences, goal history and settings (PRO-1…PRO-5, DATA_MODEL §4.1).
  * Everything is stored in canonical units (PRO-4); onboarding input arrives in the user's display units.
  */
+import type { CoffeeType } from '../coffee/coffee';
 import { z } from 'zod';
 import { err, ok, type Result } from '../shared/result';
 import type { RecordMeta } from '../shared/record';
@@ -43,6 +44,8 @@ export interface Settings extends RecordMeta {
   readonly backupReminderDays: number;
   readonly lastBackupAt?: Instant;
   readonly coffeeCountsAsWater: boolean;
+  /** The user's coffee types (COF-1); absent: the default ones */
+  readonly coffeeTypes?: readonly CoffeeType[];
   readonly weighInIntervalDays: number;
   readonly secaIntervalDays: number;
 }

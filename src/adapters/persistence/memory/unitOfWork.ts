@@ -11,6 +11,7 @@ import type { StoredFile } from '../../../domain/import/storedFile';
 import type { DiaryEntry, MealStatus } from '../../../domain/diary/diary';
 import type { WaterEntry } from '../../../domain/water/water';
 import type { WorkoutDay } from '../../../domain/workout/workout';
+import type { CoffeeEntry } from '../../../domain/coffee/coffee';
 import type { Food, NutritionProfile } from '../../../domain/food/food';
 import { STORES, STORE_NAMES, type StoreDump, type StoreName } from '../../../domain/backup/backup';
 
@@ -115,6 +116,11 @@ export function memoryStorage(): MemoryStorage {
       workouts: {
         get: async (day) => copy(s.workoutDays.get(day) as WorkoutDay | undefined),
         put: async (w) => put('workoutDays', w),
+      },
+      coffee: {
+        listDay: async (day) => all<CoffeeEntry>('coffeeEntries').filter((e) => e.diaryDay === day),
+        get: async (id) => all<CoffeeEntry>('coffeeEntries').find((e) => e.id === id),
+        put: async (e) => put('coffeeEntries', e),
       },
     };
   };

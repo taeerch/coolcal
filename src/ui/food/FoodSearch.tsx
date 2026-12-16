@@ -79,7 +79,7 @@ export function FoodSearch(props: {
       {mine.length > 0 && (
         <>
           <p className="list-heading">{t('food.mine')}</p>
-          <ul className="food-results">
+          <ul className="food-results scroll-box">
             {mine.map((v) => (
               <li key={v.food.id}>
                 <button type="button" onClick={() => props.onChoose(v.food.id)}>
@@ -99,7 +99,7 @@ export function FoodSearch(props: {
       {reference.length > 0 && (
         <>
           <p className="list-heading">{t('food.reference')}</p>
-          <ul className="food-results">
+          <ul className="food-results scroll-box">
             {reference.map((f) => (
               <li key={f.code}>
                 <button type="button" disabled={busy} onClick={() => void chooseReference(f.code)}>

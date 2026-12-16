@@ -210,10 +210,10 @@ Requirement IDs are stable and are referenced by tests and ADRs.
 | HYD-1 | One tap adds the default serving: a **250 ml glass** (owner, 2026-12-15; was 150 ml, DL-48), shown as a **glass icon without text** (with an accessible label). The size is configurable and more presets are allowed. | M |
 | HYD-2 | A **"−" button next to the glass** removes one glass **after a confirmation dialog** (owner, 2026-12-14). Custom amounts, and editing or deleting entries from the day's water list. | M |
 | HYD-3 | Daily total shown in litres, with an optional target and progress. | M |
-| COF-1 | One tap logs a cup. Coffee types and serving sizes are configurable. | M |
-| COF-2 | Additions (milk type and amount, sugar) are optional. They become **one linked diary entry** for nutrition, so nothing is counted twice. | M |
+| COF-1 | One tap logs a cup. Coffee types and serving sizes are configurable. Built as DL-111. | M |
+| COF-2 | Additions (milk type and amount, sugar) are optional. They become **one linked diary entry** for nutrition, so nothing is counted twice. Built as DL-111: additions are foods with amounts; the entry is outside meals. | M |
 | COF-3 | Caffeine is shown only when the coffee type has a sourced caffeine value. Otherwise it reads "unknown". | S |
-| COF-4 | Whether coffee counts toward hydration is a configurable setting, off by default [Q-14]. | S |
+| COF-4 | Whether coffee counts toward hydration is a configurable setting, off by default [Q-14]. Built as DL-111. | S |
 
 ### 4.11 Data management (DAT)
 

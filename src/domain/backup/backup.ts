@@ -10,7 +10,8 @@ import { isInstant, type Instant } from '../shared/instant';
 import { isDiaryDay } from '../shared/diaryDay';
 import { diaryEntrySchema, mealStatusSchema } from '../diary/schema';
 import { foodSchema, nutritionProfileSchema } from '../food/schema';
-import { planActivationSchema, planSchema, planVersionSchema } from '../plan/schema';
+import { planActivationSchema, planSchema, planVersionSchema, quantitySchema } from '../plan/schema';
+import { MAX_ADDITIONS, MAX_COFFEE_TYPES, MAX_NAME, SIZE_ML } from '../coffee/coffee';
 
 /** Every store and its primary key (DATA_MODEL §5). The Dexie schema must match this list (tested). */
 export const STORES = {
@@ -82,6 +83,7 @@ const instant = z.string().refine(isInstant, 'not an instant');
 const day = z.string().refine(isDiaryDay, 'not a diary day');
 const finite = z.number().finite();
 const meta = { id, userId: id, createdAt: instant, updatedAt: instant, deletedAt: instant.optional() };
+const coffeeAddition = z.strictObject({ foodId: id, quantity: quantitySchema });
 
 /** Records that exist today get a strict schema; extra fields are refused (T7). */
 const RECORD_SCHEMAS: Partial<Record<StoreName, z.ZodType>> = {
@@ -104,6 +106,17 @@ const RECORD_SCHEMAS: Partial<Record<StoreName, z.ZodType>> = {
     backupReminderDays: z.number().int().positive(),
     lastBackupAt: instant.optional(),
     coffeeCountsAsWater: z.boolean(),
+    coffeeTypes: z
+      .array(
+        z.strictObject({
+          id: z.string().min(1).max(50),
+          name: z.string().min(1).max(MAX_NAME),
+          sizeMl: finite.min(SIZE_ML.min).max(SIZE_ML.max),
+          additions: z.array(coffeeAddition).max(MAX_ADDITIONS),
+        }),
+      )
+      .max(MAX_COFFEE_TYPES)
+      .optional(),
     weighInIntervalDays: z.number().int().positive(),
     secaIntervalDays: z.number().int().positive(),
   }),
@@ -119,6 +132,16 @@ const RECORD_SCHEMAS: Partial<Record<StoreName, z.ZodType>> = {
     site: z.literal('navel').optional(),
     sessionId: id.optional(),
     note: z.string().max(2000).optional(),
+  }),
+  coffeeEntries: z.strictObject({
+    ...meta,
+    diaryDay: day,
+    at: instant,
+    typeId: z.string().min(1).max(50),
+    name: z.string().min(1).max(MAX_NAME),
+    sizeMl: finite.min(SIZE_ML.min).max(SIZE_ML.max),
+    additions: z.array(coffeeAddition).max(MAX_ADDITIONS),
+    diaryEntryId: id.optional(),
   }),
   workoutDays: z.strictObject({ ...meta, diaryDay: day, value: z.literal('workout') }),
   meta: z.strictObject({ key: z.enum(['userId']), value: z.string().max(200) }),

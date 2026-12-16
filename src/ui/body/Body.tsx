@@ -267,7 +267,7 @@ function AllMeasurements({ overview }: { overview: BodyOverview }) {
   return (
     <details className="panel">
       <summary>{t('body.all', { n: overview.measurements.length })}</summary>
-      <ul className="plain-list measurement-list">
+      <ul className="plain-list measurement-list scroll-box">
         {overview.measurements.map((m) => (
           <MeasurementRow key={m.id} m={m} units={overview.units} date={date(m.diaryDay)} />
         ))}

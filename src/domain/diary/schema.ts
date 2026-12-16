@@ -48,6 +48,7 @@ export const diaryEntrySchema = z.strictObject({
   fraction: finite.positive().optional(),
   nutrients: z.record(z.string().max(50), finite.nullable()),
   note: z.string().max(2000).optional(),
+  linkedCoffeeId: id.optional(),
 });
 
 export const mealStatusSchema = z.strictObject({

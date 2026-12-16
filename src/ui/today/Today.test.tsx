@@ -11,6 +11,7 @@ import { foodUseCases } from '../../application/usecases/foods';
 import { bodyUseCases } from '../../application/usecases/body';
 import { waterUseCases } from '../../application/usecases/water';
 import { workoutUseCases } from '../../application/usecases/workout';
+import { coffeeUseCases } from '../../application/usecases/coffee';
 import { planUseCases } from '../../application/usecases/plan';
 import { profileUseCases } from '../../application/usecases/profile';
 import type { DayTemplate } from '../../domain/plan/plan';
@@ -146,6 +147,7 @@ async function renderToday(withPlan = true, fishLabel = false, change = (t: DayT
   const diary = diaryUseCases({ uow, clock, ids, bus });
   const water = waterUseCases({ uow, clock, ids, bus });
   const workout = workoutUseCases({ uow, clock, ids, bus });
+  const coffee = coffeeUseCases({ uow, clock, ids, bus });
   const services = {
     bus,
     profile,
@@ -153,6 +155,7 @@ async function renderToday(withPlan = true, fishLabel = false, change = (t: DayT
     diary,
     water,
     workout,
+    coffee,
     foods,
     body: bodyUseCases({ uow, clock, ids, bus }),
     backup: { status: async () => ({ due: false }) },
@@ -167,7 +170,7 @@ async function renderToday(withPlan = true, fishLabel = false, change = (t: DayT
     </ServicesProvider>,
   );
   await screen.findByText(withPlan ? /מתוך/ : /עוד אין תפריט פעיל/);
-  return { diary, plans, profile, water, workout };
+  return { diary, plans, profile, water, workout, coffee };
 }
 
 /** A meal's card, by the start of its heading (a meal by portion says so after its name). */
@@ -420,6 +423,25 @@ describe('the product of a portion or a capped item (CHK-13, DL-95), and a meal 
     await waitFor(() => expect(box('150 גרם דג').getAttribute('aria-checked')).toBe('true'));
     expect(macro('קלוריות').value).toBe('0');
     expect(within(lunch).queryByText('⁨180⁩ קלוריות')).toBeNull();
+  });
+});
+
+describe('coffee on Today (COF-1, COF-2, DL-111)', () => {
+  const plain = (el: Element | null) => el?.textContent?.replace(/[\u2068\u2069]/g, '') ?? '';
+  const named = (text: string) => (name: string) => name.replace(/[\u2068\u2069]/g, '') === text;
+
+  it('a tap on a type logs a cup; a cup can be deleted', async () => {
+    const { coffee } = await renderToday(false);
+    const card = await screen.findByRole('region', { name: 'קפה' });
+    expect(plain(within(card).getByRole('status'))).toBe('0 כוסות');
+    fireEvent.click(within(card).getByRole('button', { name: named('הוספת כוס קפה שחור') }));
+    fireEvent.click(within(card).getByRole('button', { name: named('הוספת כוס אספרסו') }));
+    await waitFor(() => expect(plain(within(card).getByRole('status'))).toBe('2 כוסות'));
+    expect(plain(within(card).getByText(/^הכוסות של היום/))).toBe('הכוסות של היום (2)');
+    fireEvent.click(within(card).getByRole('button', { name: named('מחיקת הכוס (אספרסו)') }));
+    await waitFor(() => expect(plain(within(card).getByRole('status'))).toBe('1 כוסות'));
+    expect((await coffee.day('2027-01-05' as DiaryDay)).cups.map((c) => c.name)).toEqual(['קפה שחור']);
+    expect(within(card).getByRole('link', { name: 'עריכת סוגי הקפה' }).getAttribute('href')).toBe('/settings');
   });
 });
 

@@ -11,6 +11,7 @@ import type { Food, NutritionProfile } from '../../domain/food/food';
 import type { ReferenceSet } from '../../domain/food/reference';
 import type { WaterEntry } from '../../domain/water/water';
 import type { WorkoutDay } from '../../domain/workout/workout';
+import type { CoffeeEntry } from '../../domain/coffee/coffee';
 import type { DiaryDay } from '../../domain/shared/diaryDay';
 import type { StoredFile } from '../../domain/import/storedFile';
 import type { StoreDump } from '../../domain/backup/backup';
@@ -112,6 +113,13 @@ export interface WaterRepository {
   put(entry: WaterEntry): Promise<void>;
 }
 
+/** Cups of coffee of a day (COF-1). Lists include soft-deleted records; the core filters them. */
+export interface CoffeeRepository {
+  listDay(day: DiaryDay): Promise<CoffeeEntry[]>;
+  get(id: Id): Promise<CoffeeEntry | undefined>;
+  put(entry: CoffeeEntry): Promise<void>;
+}
+
 /** Days with a workout (WRK-2, DL-108), one record per diary day, soft-deleted when unticked. */
 export interface WorkoutRepository {
   get(day: DiaryDay): Promise<WorkoutDay | undefined>;
@@ -130,6 +138,7 @@ export interface Repositories {
   readonly foods: FoodRepository;
   readonly water: WaterRepository;
   readonly workouts: WorkoutRepository;
+  readonly coffee: CoffeeRepository;
 }
 
 /**

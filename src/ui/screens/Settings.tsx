@@ -6,6 +6,7 @@ import type { StorageStatus } from '../../application/ports';
 import { useQuery, useServices } from '../app/services';
 import { ChoiceGroup, TextField, parseNumberInput } from '../components/fields';
 import { useI18n } from '../i18n/I18nProvider';
+import { CoffeeSettings } from './CoffeeSettings';
 
 export function Settings() {
   const { t } = useI18n();
@@ -28,7 +29,10 @@ export function Settings() {
       {state.status === 'loading' && <p>{t('loading')}</p>}
       {state.status === 'error' && <p role="alert">{t('error.generic')}</p>}
       {state.status === 'ready' && state.data.profile && state.data.settings && (
-        <SettingsForm profile={state.data.profile} settings={state.data.settings} goal={state.data.goal} />
+        <>
+          <SettingsForm profile={state.data.profile} settings={state.data.settings} goal={state.data.goal} />
+          <CoffeeSettings />
+        </>
       )}
       <StorageSection status={storage.status === 'ready' ? storage.data : undefined} />
       <About />

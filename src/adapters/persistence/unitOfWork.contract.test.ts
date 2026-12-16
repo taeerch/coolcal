@@ -4,6 +4,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { WaterEntry } from '../../domain/water/water';
 import type { WorkoutDay } from '../../domain/workout/workout';
+import type { CoffeeEntry } from '../../domain/coffee/coffee';
 import type { Measurement } from '../../domain/body/measurement';
 import type { DataStore, UnitOfWork } from '../../application/ports';
 import { STORES, STORE_NAMES } from '../../domain/backup/backup';
@@ -250,6 +251,28 @@ describe.each(adapters)('UnitOfWork contract: %s', (_name, make) => {
     ]);
     expect((await uow.read((r) => r.water.get(id(93))))?.diaryDay).toBe('2027-01-06');
     expect(await uow.read((r) => r.water.get(id(94)))).toBeUndefined();
+  });
+
+  it('coffee: cups of a day, by id, a soft delete kept (COF-1, DL-111)', async () => {
+    const uow = make();
+    const cup = (n: number, diaryDay: string): CoffeeEntry =>
+      ({
+        ...meta(n),
+        diaryDay,
+        at,
+        typeId: 'black',
+        name: 'synthetic',
+        sizeMl: 200,
+        additions: [],
+      }) as unknown as CoffeeEntry;
+    await uow.write(async (r) => {
+      await r.coffee.put(cup(97, '2027-01-05'));
+      await r.coffee.put(cup(98, '2027-01-06'));
+      await r.coffee.put({ ...cup(97, '2027-01-05'), deletedAt: at });
+    });
+    const day = await uow.read((r) => r.coffee.listDay('2027-01-05' as CoffeeEntry['diaryDay']));
+    expect(day.map((c) => [c.id, c.deletedAt])).toEqual([[id(97), at]]);
+    expect((await uow.read((r) => r.coffee.get(id(98))))?.diaryDay).toBe('2027-01-06');
   });
 
   it('workouts: one record per day, by day, a soft delete kept (WRK-2, DL-108)', async () => {

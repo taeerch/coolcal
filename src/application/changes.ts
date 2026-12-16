@@ -2,7 +2,7 @@
  * ChangeBus (ARCHITECTURE §4.5, DL-29): use cases announce what changed, after their transaction commits.
  * Screens re-run their queries when a topic they read is announced.
  */
-export const ALL_TOPICS = ['settings', 'body', 'plan', 'diary', 'food', 'water', 'workout'] as const;
+export const ALL_TOPICS = ['settings', 'body', 'plan', 'diary', 'food', 'water', 'workout', 'coffee'] as const;
 export type ChangeTopic = (typeof ALL_TOPICS)[number];
 
 type Listener = (topics: ReadonlySet<ChangeTopic>) => void;

@@ -197,7 +197,7 @@ function ActivePlan({ data, onEdit }: { data: ForDay; onEdit: (versionId: Id, op
       {data.version.instructions.length > 0 && (
         <details>
           <summary>{t('plan.instructions')}</summary>
-          <ul className="plain-list">
+          <ul className="plain-list scroll-box">
             {data.version.instructions.map((line, i) => (
               <li key={i}>{line}</li>
             ))}

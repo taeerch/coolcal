@@ -24,6 +24,8 @@ export interface WaterDay {
   readonly totalMl: number;
   readonly glassMl: number;
   readonly targetMl: number | null;
+  /** Coffee drunk that day, in ml, counted in `totalMl` only when the setting says so (COF-4) */
+  readonly coffeeMl: number;
 }
 
 export function waterUseCases({ uow, clock, ids, bus }: WaterDeps) {
@@ -66,10 +68,14 @@ export function waterUseCases({ uow, clock, ids, bus }: WaterDeps) {
         const d = day ?? (await today(r));
         const entries = await r.water.listDay(d);
         const settings = await r.settings.get();
+        const coffee = settings?.coffeeCountsAsWater
+          ? (await r.coffee.listDay(d)).filter((c) => !c.deletedAt).reduce((a, c) => a + c.sizeMl, 0)
+          : 0;
         return {
           day: d,
           drinks: activeDrinks(entries),
-          totalMl: totalMl(entries),
+          totalMl: totalMl(entries) + coffee,
+          coffeeMl: coffee,
           glassMl: settings?.waterGlassMl ?? DEFAULT_SETTINGS.waterGlassMl,
           targetMl: settings?.waterTargetMl ?? null,
         };

@@ -53,6 +53,9 @@ export function WaterCard({ day }: { day: DiaryDay }) {
           </button>
         </div>
       </div>
+      {data.coffeeMl > 0 && (
+        <p className="muted small-print">{t('water.withCoffee', { total: litres(data.coffeeMl) })}</p>
+      )}
       {progress !== null && (
         <div className="water-progress" aria-hidden="true">
           <span style={{ inlineSize: `${Math.round(progress * 100)}%` }} />
@@ -92,7 +95,7 @@ function DrinkList({ data }: { data: WaterDay }) {
   const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' });
   if (data.drinks.length === 0) return <p className="muted">{t('water.none')}</p>;
   return (
-    <ul className="drink-list">
+    <ul className="drink-list scroll-box">
       {data.drinks.map((d) => (
         <DrinkRow
           key={d.id}

@@ -33,9 +33,12 @@ const dump: StoreDump = {
   measurements: [{ ...meta(4), takenAt: at, diaryDay: '2027-01-05', kind: 'weight', value: 70.5, device: 'homeScale' }],
   meta: [{ key: 'userId', value: id(0) }],
   // A store whose feature is not built yet: any record with its key
-  coffeeEntries: [{ id: id(5), name: 'synthetic coffee', anything: { nested: true } }],
+  workoutPrograms: [{ id: id(5), name: 'synthetic program', anything: { nested: true } }],
   waterEntries: [{ ...meta(6), diaryDay: '2027-01-05', at, ml: 250 }],
   workoutDays: [{ ...meta(7), diaryDay: '2027-01-05', value: 'workout' }],
+  coffeeEntries: [
+    { ...meta(8), diaryDay: '2027-01-05', at, typeId: 'black', name: 'synthetic', sizeMl: 200, additions: [] },
+  ],
   foods: [
     {
       ...meta(10),
@@ -122,7 +125,7 @@ describe('parseBackup (DAT-2, T7)', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.value.doc.stores.profile).toEqual(dump.profile);
-    expect(r.value.doc.stores.coffeeEntries).toEqual(dump.coffeeEntries);
+    expect(r.value.doc.stores.workoutPrograms).toEqual(dump.workoutPrograms);
     expect(r.value.doc.stores.waterEntries).toEqual(dump.waterEntries);
     expect(r.value.doc.stores.foods).toEqual(dump.foods);
     expect(r.value.doc.stores.nutritionProfiles).toEqual(dump.nutritionProfiles);
@@ -134,7 +137,7 @@ describe('parseBackup (DAT-2, T7)', () => {
       foods: 1,
       nutritionProfiles: 1,
       waterEntries: 1,
-      coffeeEntries: 1,
+      workoutPrograms: 1,
       diaryEntries: 2,
       mealStatuses: 1,
       dayRecords: 0,
@@ -160,11 +163,16 @@ describe('parseBackup (DAT-2, T7)', () => {
     ['a number as text', (d: any) => (d.stores.settings[0].waterGlassMl = '250')],
     ['an unknown store', (d: any) => (d.stores.extra = [])],
     ['blobs, which the format does not carry yet', (d: any) => (d.stores.blobs = [])],
-    ['a record of a later feature without its key', (d: any) => d.stores.coffeeEntries.push({ name: 'no id' })],
-    ['a store that is not a list', (d: any) => (d.stores.coffeeEntries = {})],
+    ['a record of a later feature without its key', (d: any) => d.stores.workoutPrograms.push({ name: 'no id' })],
+    ['a store that is not a list', (d: any) => (d.stores.workoutPrograms = {})],
     ['a drink of an impossible size (HYD-2)', (d: any) => (d.stores.waterEntries[0].ml = 99999)],
     ['a drink with a field it does not have', (d: any) => (d.stores.waterEntries[0].note = 'x')],
     ['a workout day of an unknown kind (DL-108)', (d: any) => (d.stores.workoutDays[0].value = 'yoga')],
+    ['a cup of an impossible size (DL-111)', (d: any) => (d.stores.coffeeEntries[0].sizeMl = 5000)],
+    [
+      'a coffee type with no name (DL-111)',
+      (d: any) => (d.stores.settings[0].coffeeTypes = [{ id: 'x', name: '', sizeMl: 200, additions: [] }]),
+    ],
     ['an extra top-level field', (d: any) => (d.extra = 1)],
     ['a missing exportedAt', (d: any) => delete d.exportedAt],
     ['an extra field in a diary entry', (d: any) => (d.stores.diaryEntries[0].admin = true)],

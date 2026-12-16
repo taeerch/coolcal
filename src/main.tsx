@@ -10,6 +10,7 @@ import { foodUseCases } from './application/usecases/foods';
 import { bodyUseCases } from './application/usecases/body';
 import { waterUseCases } from './application/usecases/water';
 import { workoutUseCases } from './application/usecases/workout';
+import { coffeeUseCases } from './application/usecases/coffee';
 import { profileUseCases } from './application/usecases/profile';
 import { CoolcalDb } from './adapters/persistence/dexie/db';
 import { dexieUnitOfWork } from './adapters/persistence/dexie/unitOfWork';
@@ -39,6 +40,7 @@ const services = {
   foods: foodUseCases({ uow, clock: systemClock, ids, bus, catalog: fetchReferenceCatalog() }),
   water: waterUseCases({ uow, clock: systemClock, ids, bus }),
   workout: workoutUseCases({ uow, clock: systemClock, ids, bus }),
+  coffee: coffeeUseCases({ uow, clock: systemClock, ids, bus }),
   body: bodyUseCases({ uow, clock: systemClock, ids, bus }),
   files,
   // The OCR engine loads only when a PDF is imported (ADR 0004): it is not part of the first download.

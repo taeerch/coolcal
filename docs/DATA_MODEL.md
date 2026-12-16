@@ -166,7 +166,7 @@ type TargetSet = Partial<Record<'energyKcal' | 'protein' | 'carbohydrate' | 'fat
 |---|---|---|
 | `Measurement` | `takenAt`, `diaryDay`, `kind: 'weight'\|'waist'\|'bodyFatPct'\|'muscleMass'`, `value` (kg / cm / % / kg), `device: 'homeScale'\|'seca'\|'tape'`, `site?: 'navel'`, `sessionId?`, `note?` | Trends are computed per `(kind, device)` and never merged (BOD-7). Body fat and muscle mass are optional (BOD-8, Could). |
 | `WaterEntry` | `diaryDay`, `at`, `ml` | HYD-1…3. One record per tap or typed amount (1–3000 ml); edits in place, removal is a soft delete. "−" removes the last glass of the usual size, else the last drink (DL-89). |
-| `CoffeeEntry` | `diaryDay`, `at`, `coffeeTypeId`, `sizeMl`, `additions?: { milkFoodId?, milkMl?, sugarG? }`, `diaryEntryId?` | One linked `DiaryEntry` carries the nutrition. Deleting the coffee deletes the link in the same transaction (COF-2, US-9). |
+| `CoffeeEntry` | `diaryDay`, `at`, `typeId`, `name` and `sizeMl` (snapshots), `additions: { foodId, quantity }[]` (DL-111), `diaryEntryId?` | One linked `DiaryEntry` carries the nutrition. Deleting the coffee deletes the link in the same transaction (COF-2, US-9). |
 | `WorkoutProgram` | `workouts: [{ key: 'A'\|'B', name, description? }]`, `effectiveFrom` | WRK-1. |
 | `WorkoutDay` | `diaryDay` (unique), `value: 'A'\|'B'\|'rest'`, `extra?: { text, minutes? }`, `sessionId?` | No record = "no data" (WRK-2). `sessionId` leaves room for exercises/sets later (WRK-4). |
 

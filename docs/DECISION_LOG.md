@@ -120,6 +120,8 @@
 | [DL-108](#dl-108) | Workouts as one checkbox a day, counted in History and the report | Product | Decided |
 | [DL-109](#dl-109) | History without a long list of days: the summary, a small calendar and a date field | Product / UX | Decided |
 | [DL-110](#dl-110) | The report's PDF is drawn on the device and shared as a file, not printed; the report is not shown in full on the screen | Product / platform | Decided; iPhone check pending |
+| [DL-111](#dl-111) | Coffee: types she sets up, one tap a cup, and what goes in it counted as one linked entry | Product | Decided |
+| [DL-112](#dl-112) | Lists that open show about three rows and scroll in a small window | UX | Decided |
 
 ---
 
@@ -1212,3 +1214,26 @@
 - **Trade-off:** the PDF's text is a picture: it cannot be selected or searched, and it is larger than a text PDF. The share sheet's handling of a PDF file on her iPhone is **not verified yet**; if sharing is refused, the app downloads the file instead.
 - **In one sentence:** "The app draws the report's pages itself and shares them as a PDF file, because printing does not work in the app on the iPhone."
 - **Status:** decided and built (2026-12-16); **iPhone check pending** (make → share → open the PDF in WhatsApp or Files). **Links:** DAT-7, US-14, DL-12, DL-61, DL-104, DL-109.
+
+## DL-111 Coffee: types she sets up, one tap a cup, and what goes in it counted as one linked entry
+- **Problem:** COF-1 and COF-2 (step 10, chosen by the owner next): one tap logs a cup; types and sizes are configurable; milk and sugar are optional and become **one** linked diary entry for nutrition, so nothing is counted twice (US-9). Open choices: what a type holds, how milk and sugar get their values, where the nutrients are counted, and where types are edited.
+- **Options:** additions as (a) fixed fields (milk ml, sugar g) with built-in values, or (b) any food from her foods or the national database with an amount; counting as (a) a separate coffee total, or (b) a diary entry outside meals, counted in the day like a snack; and black coffee as (a) an entry with zero, or (b) no entry.
+- **Decision:**
+  - A type is a name, a cup size in ml, and up to five additions, each a food and an amount typed as on Today ("100 מ״ל", "1 כפית"), with the calories it comes to. Two types to start with: black coffee (200 ml) and espresso (30 ml); up to twelve. Types are edited in Settings → Coffee; a change reaches new cups only (NFR-6).
+  - On Today, under water, a button per type logs a cup in one tap; the day's cups are listed with the calories of their additions and can be deleted.
+  - (b) for counting: a cup with additions writes one diary entry outside meals (no plan link), named as the type, with the additions' nutrients summed and `linkedCoffeeId`; deleting the cup deletes it in the same transaction. It counts in the day's calories, History and the report, but is shown with the coffee, not among the snacks. A cup with nothing added writes no entry.
+  - An addition whose values cannot be worked out (no values, or a unit the food does not know) leaves the cup's calories unknown rather than counting it as 0 (NUT-6).
+  - COF-4: "coffee counts toward the day's drinking" in Settings, off by default (Q-14); when on, the cups' sizes are added to water, which says how much of it was coffee.
+- **Why:** her milk and sugar are already in the food database or on a label; reusing the food search avoids a second set of values. One entry per cup keeps the day's totals honest and the report readable.
+- **Trade-off:** if her menu already counts milk for coffee in a meal, adding milk to the coffee type counts it twice; then the type should have no milk, or the meal's milk should not be ticked. Caffeine (COF-3) is not shown. The report lists a cup with additions under "outside meals"; cups without additions are not in the report.
+- **In one sentence:** "A cup of coffee is one tap; what goes in it is counted once, as one entry outside meals, and a cup's type is set up in Settings."
+- **Status:** decided and built (2026-12-16). **Links:** COF-1, COF-2, COF-4, US-9, Q-14, NUT-6, NFR-6, DL-89, DL-90.
+
+## DL-112 Lists that open show about three rows and scroll in a small window
+- **Problem:** the owner: in every long list that opens, she would rather see three options and scroll down inside a small window than have the list open to its full length down the page.
+- **Options:** (a) show three and a "more" button; (b) a window about three rows high that scrolls inside; (c) leave lists as they are.
+- **Decision:** (b), for every list that opens: an item's options on Today, food search results (in the item editor, on Today and for coffee additions), the water and coffee lists of the day, all measurements, the lines an import left out and the plan's instructions. The window is about three and a half rows high, so the fourth row peeks out to say there is more, with a thin border; scrolling stops at its ends and does not move the page.
+- **Why:** the page keeps its shape and the next item stays in sight; scrolling inside is what she asked for and needs no extra tap.
+- **Trade-off:** a scroll inside a scroll is less obvious than a long list; the peeking row and border are the hint. Lists that are part of the page itself (a meal's items, the settings) are not boxed.
+- **In one sentence:** "A list that opens shows about three rows and scrolls inside its own small window."
+- **Status:** decided and built (2026-12-16), owner request. **Links:** DL-94, DL-100.
