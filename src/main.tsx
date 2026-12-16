@@ -28,6 +28,7 @@ const bus = new ChangeBus();
 const db = new CoolcalDb();
 const uow = dexieUnitOfWork(db);
 const ids = cryptoIdGenerator(systemClock);
+const files = browserFileSharing();
 const plans = planUseCases({ uow, clock: systemClock, ids, bus });
 const services = {
   bus,
@@ -35,6 +36,7 @@ const services = {
   diary: diaryUseCases({ uow, clock: systemClock, ids, bus }),
   foods: foodUseCases({ uow, clock: systemClock, ids, bus, catalog: fetchReferenceCatalog() }),
   water: waterUseCases({ uow, clock: systemClock, ids, bus }),
+  files,
   // The OCR engine loads only when a PDF is imported (ADR 0004): it is not part of the first download.
   imports: importUseCases({ ocr: tesseractOcr(), plans, ids }),
   profile: profileUseCases({
@@ -48,7 +50,7 @@ const services = {
     uow,
     data: dexieDataStore(db),
     crypto: webCryptoBackup(),
-    files: browserFileSharing(),
+    files,
     clock: systemClock,
     bus,
     appVersion: __APP_VERSION__,

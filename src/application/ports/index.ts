@@ -154,7 +154,12 @@ export interface BackupCrypto {
  */
 export interface FileSharing {
   /** 'cancelled' = the user closed the share sheet without saving */
-  save(file: { readonly name: string; readonly text: string }): Promise<'shared' | 'downloaded' | 'cancelled'>;
+  /** `type` is the file's media type; default JSON (a backup) */
+  save(file: {
+    readonly name: string;
+    readonly text: string;
+    readonly type?: string;
+  }): Promise<'shared' | 'downloaded' | 'cancelled'>;
 }
 
 /**

@@ -1137,3 +1137,87 @@ details > summary {
   background: var(--surface);
   border-block-start: 1px solid var(--line);
 }
+
+/* The dietitian report (DAT-7): readable on the phone, and printed as the document itself. */
+.report-link {
+  display: block;
+  margin-block: 0 12px;
+}
+.report-controls .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.report-controls label:not(.check) {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.report-controls fieldset {
+  border: 0;
+  padding: 0;
+  margin-block: 12px;
+}
+.report-body h2 {
+  margin-block: 0 4px;
+}
+.report-day {
+  margin-block: 16px;
+  break-inside: avoid-page;
+}
+.report-day h3 {
+  margin-block: 0 4px;
+  font-size: 1.05rem;
+}
+.report-totals {
+  margin-block: 0 6px;
+  font-weight: 600;
+}
+.report-day table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.report-day th,
+.report-day td {
+  text-align: start;
+  padding-block: 4px;
+  padding-inline: 4px;
+  border-block-end: 1px solid var(--line);
+  vertical-align: top;
+}
+.report-day thead th {
+  font-weight: 600;
+  color: var(--muted);
+}
+.report-meal th {
+  background: var(--ground);
+}
+@media print {
+  .tabbar,
+  .no-print,
+  .update-banner,
+  .pending-note {
+    display: none !important;
+  }
+  :root,
+  .content {
+    background: #fff;
+  }
+  .content {
+    padding: 0;
+  }
+  .report-body .panel {
+    border: 0;
+    padding: 0;
+    box-shadow: none;
+  }
+  .report-meal th {
+    background: #f1f2ef;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .report-day thead {
+    display: table-header-group;
+  }
+}

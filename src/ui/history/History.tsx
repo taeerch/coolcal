@@ -112,6 +112,9 @@ function Period(props: {
       {data.status === 'ready' && (
         <>
           <Summary days={data.data.days} />
+          <Link href={`/report?from=${from}&to=${to <= props.today ? to : props.today}`} className="report-link">
+            {t('history.report')}
+          </Link>
           <DayList days={data.data.days} today={data.data.today} date={date} />
         </>
       )}
@@ -127,7 +130,7 @@ const UNIT: Record<SummaryNutrient, MessageKey> = {
   fat: 'history.unit.grams',
 };
 
-function Summary({ days }: { days: readonly DaySummary[] }) {
+export function Summary({ days }: { days: readonly DaySummary[] }) {
   const { t, num } = useI18n();
   const period = summarizePeriod(days);
   const amount = (n: SummaryNutrient, v: number) => t(UNIT[n], { n: num(roundNutrient(n, v)) });

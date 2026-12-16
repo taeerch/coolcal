@@ -113,6 +113,7 @@
 | [DL-101](#dl-101) | Values for earlier entries that had none | Product / data | Decided (owner) |
 | [DL-102](#dl-102) | History, first slice: a week or a month, averages over logged days, days on target | Product / UX | Decided |
 | [DL-103](#dl-103) | Menu changes that are not in force yet are said on Today and the plan screen, with the save at hand | UX / bug | Decided |
+| [DL-104](#dl-104) | The dietitian report: a range of days, printed to PDF by the browser, and the same rows as CSV | Product / platform | Decided; iPhone print check pending |
 
 ---
 
@@ -1118,3 +1119,17 @@
 - **Trade-off:** one more step remains, now said where it matters. Saving puts the copy in force from today; days already logged get values filled in where they had none (DL-101).
 - **In one sentence:** "Changes to the menu wait in a copy until 'save changes', and now Today and the menu say so, with the button right there."
 - **Status:** decided and built (2026-12-16). **Links:** PLN-15, DL-74, DL-91, DL-101.
+
+## DL-104 The dietitian report: a range of days, printed to PDF by the browser, and the same rows as CSV
+- **Problem:** DAT-7 and US-14 ask for a report to send the dietitian: a chosen range, every day with planned vs actual, substitutions and skipped meals, daily totals and a summary, as a PDF and as CSV for Excel, with nothing outside the range. Open choices: how the range is chosen, what one day shows, how the PDF is made in Hebrew, how the CSV is laid out, and how the files leave the phone.
+- **Options:** range: (a) dates typed, or (b) the period History shows; PDF: (a) a JavaScript PDF library, or (b) the page printed by the browser (DL-12); CSV: (a) one row per day, or (b) one row per food eaten plus a total row per day.
+- **Decision:**
+  - **Range:** both: "report for the dietitian" in History opens the report for the week or month shown (up to today), and the report has "from" / "to" dates, two weeks back by default (US-14), up to 400 days. A start after the end is refused.
+  - **Content:** the targets in force (the last day in the range that had any), the period summary as in History (DL-102), then each day, oldest first. A day shows its totals, and a table of its meals in the plan's order with their state (done, partial, skipped, eaten out, not marked); under each meal, what was eaten with its amount, the plan's amount beside one outside it ("plan: 500 g"), and the kind of line: a substitution, an addition, eaten out (an estimate is marked "about"). Then the foods outside meals and the water. A meal by portion is listed and marked "not counted" (DL-96). Unknown values show "—", never 0 (NUT-6).
+  - **Sections:** "the food in each meal" (off: each day's totals and meal states only) and "water". Measurements join when they exist (part 9).
+  - **PDF:** "print or save as PDF" prints the page; print styles hide the app's controls and tab bar. On the iPhone the print window's share button sends a PDF.
+  - **CSV:** one row per food eaten, a row for a meal with nothing listed, and a total row per day ("at least" when values are missing). UTF-8 with a BOM and CRLF (DAT-3), plain numbers, empty cells for unknown values, a leading apostrophe on text Excel would read as a formula. Shared like the backup (DL-61): the share sheet where it takes files, else a download. The file is built from what is on the screen, so the sheet opens inside the tap.
+- **Why:** the browser lays out Hebrew right to left and with real fonts, which PDF libraries do poorly. One row per food lets the dietitian filter and sum in Excel. Opening from History saves picking dates for the common case.
+- **Trade-off:** the PDF takes two taps on the iPhone (print, then share). Whether `window.print()` opens from the app added to the Home Screen is **not verified on her iPhone**. If it does not, the fallback is to share the report as an HTML file. The report has no charts yet.
+- **In one sentence:** "The report is a page in the app for the days she picks; the browser prints it to a Hebrew PDF, and the same rows go out as a CSV that Excel opens in Hebrew."
+- **Status:** decided and built (2026-12-16); **iPhone check pending** (print → share as PDF, CSV through the share sheet, opened in Excel). **Links:** DAT-3, DAT-7, US-14, DL-12, DL-61, DL-96, DL-102, NUT-6.

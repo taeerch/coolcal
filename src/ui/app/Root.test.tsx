@@ -80,6 +80,7 @@ function renderApp(path = '/') {
           diary,
           foods,
           water: waterUseCases({ uow, clock, ids, bus }),
+          files,
         }}
       />
     </Router>,

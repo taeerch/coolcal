@@ -133,6 +133,10 @@ describe('History (DIA-1, DIA-3, DIA-4)', () => {
     expect(plain(links[1] ?? null)).toContain('900 קלוריות · 100 גרם חלבון');
     expect(plain(links[1] ?? null)).toContain('ארוחות: 1/2דילגתי');
     expect(screen.getByRole('button', { name: 'שבוע הבא' })).toHaveProperty('disabled', true);
+    // DAT-7: the report for the days shown, up to today.
+    expect(screen.getByRole('link', { name: 'דוח לדיאטנית' }).getAttribute('href')).toBe(
+      '/report?from=2027-01-03&to=2027-01-05',
+    );
   });
 
   it('moves to the week before, and to the month', async () => {

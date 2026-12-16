@@ -46,6 +46,14 @@ describe('file sharing (DAT-1, DL-61)', () => {
     expect(await browserFileSharing(n).save(file)).toBe('shared');
     const shared = (n.share as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as ShareData;
     expect(shared.files?.[0]?.name).toBe(file.name);
+    expect(shared.files?.[0]?.type).toBe('application/json');
+  });
+
+  it('DAT-3: a CSV goes as text/csv', async () => {
+    const n = nav(async () => {});
+    await browserFileSharing(n).save({ name: 'report.csv', text: '\uFEFF"a"', type: 'text/csv' });
+    const shared = (n.share as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as ShareData;
+    expect(shared.files?.[0]?.type).toBe('text/csv');
   });
 
   it('closing the share sheet is reported as cancelled', async () => {

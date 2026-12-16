@@ -17,6 +17,7 @@ import {
   type DiaryEntry,
   type MealStatus,
 } from '../../domain/diary/diary';
+import { reportDay, type ReportDay } from '../../domain/diary/report';
 import { summarizeDay, type DaySummary } from '../../domain/diary/summary';
 import { itemKind, itemReference, type PortionValues } from '../../domain/food/alternative';
 import { foodName, nutrientsOf, type NutritionProfile } from '../../domain/food/food';
@@ -29,6 +30,7 @@ import type { Id } from '../../domain/shared/id';
 import { toInstant } from '../../domain/shared/instant';
 import { err, ok, type Result } from '../../domain/shared/result';
 import { step } from '../../domain/units/stepper';
+import { totalMl } from '../../domain/water/water';
 import type { ChangeBus } from '../changes';
 import type { Clock, IdGenerator, Repositories, UnitOfWork } from '../ports';
 import { planInForce, type PlanForDay } from './plan';
@@ -77,6 +79,30 @@ export type FoodTarget =
   | { readonly kind: 'snack' };
 
 export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
+  /** The days from `from` to `to`, none after today and at most 400 (a year and a bit). */
+  function daysOf(from: DiaryDay, to: DiaryDay, now: DiaryDay): DiaryDay[] {
+    const out: DiaryDay[] = [];
+    for (let d = from; d <= to && d <= now && out.length < 400; d = addDays(d, 1)) out.push(d);
+    return out;
+  }
+
+  /** A day's plan, entries and summary, as History and the report see it. */
+  async function dayRecords(r: Repositories, d: DiaryDay, now: DiaryDay) {
+    const plan = await planInForce(r, d);
+    const meals = plan?.template?.meals ?? [];
+    const entries = await r.diary.listEntries(d);
+    const skipped = (await r.diary.listMealStatuses(d)).filter((x) => !x.deletedAt).map((x) => x.mealKey);
+    const summary = summarizeDay({
+      day: d,
+      meals,
+      entries,
+      skippedMeals: skipped,
+      ended: d < now,
+      targets: plan?.version.targets ?? {},
+    });
+    return { meals, entries, summary };
+  }
+
   async function today(r: Repositories): Promise<DiaryDay> {
     const profile = await r.profile.get();
     const at = clock.now();
@@ -273,19 +299,22 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
       return uow.read(async (r) => {
         const now = await today(r);
         const days: DaySummary[] = [];
-        for (let d = from, n = 0; d <= to && d <= now && n < 400; d = addDays(d, 1), n++) {
-          const plan = await planInForce(r, d);
-          const skipped = (await r.diary.listMealStatuses(d)).filter((s) => !s.deletedAt).map((s) => s.mealKey);
-          days.push(
-            summarizeDay({
-              day: d,
-              meals: plan?.template?.meals ?? [],
-              entries: await r.diary.listEntries(d),
-              skippedMeals: skipped,
-              ended: d < now,
-              targets: plan?.version.targets ?? {},
-            }),
-          );
+        for (const d of daysOf(from, to, now)) days.push((await dayRecords(r, d, now)).summary);
+        return { today: now, days };
+      });
+    },
+
+    /**
+     * The days from `from` to `to` for the dietitian report (DAT-7, DAT-3): each day's summary, its meals with
+     * what was eaten in each, the foods outside meals and the water. Only that range is read.
+     */
+    async report(from: DiaryDay, to: DiaryDay): Promise<{ today: DiaryDay; days: ReportDay[] }> {
+      return uow.read(async (r) => {
+        const now = await today(r);
+        const days: ReportDay[] = [];
+        for (const d of daysOf(from, to, now)) {
+          const { summary, meals, entries } = await dayRecords(r, d, now);
+          days.push(reportDay({ summary, meals, entries, waterMl: totalMl(await r.water.listDay(d)) }));
         }
         return { today: now, days };
       });

@@ -28,6 +28,7 @@ function renderAt(path: string, locale: 'he' | 'en' = 'he') {
       day: async () => ({ day, today: day, plan: null, entries: [], skippedMeals: [], lastChoices: new Map() }),
       calendar: async () => ({ today: day, weekStart: 0 }),
       period: async () => ({ today: day, days: [] }),
+      report: async () => ({ today: day, days: [] }),
     },
     plans: { pendingEdit: async () => null },
     foods: { list: async () => [] },
@@ -74,6 +75,13 @@ describe('App shell (I18N-1, NFR-9)', () => {
 
   it('DIA-1: a day opened from History is under the History tab', () => {
     renderAt('/day/2027-01-03');
+    const nav = screen.getByRole('navigation', { name: 'ניווט ראשי' });
+    expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('היסטוריה');
+  });
+
+  it('DAT-7: the report is under the History tab', async () => {
+    renderAt('/report');
+    expect(await screen.findByRole('heading', { level: 1, name: 'דוח לדיאטנית' })).toBeTruthy();
     const nav = screen.getByRole('navigation', { name: 'ניווט ראשי' });
     expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('היסטוריה');
   });

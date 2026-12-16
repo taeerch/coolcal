@@ -4,6 +4,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { ChangeBus, ChangeTopic } from '../../application/changes';
+import type { FileSharing } from '../../application/ports';
 import type { BackupUseCases } from '../../application/usecases/backup';
 import type { DiaryUseCases } from '../../application/usecases/diary';
 import type { FoodUseCases } from '../../application/usecases/foods';
@@ -20,6 +21,8 @@ export interface AppServices {
   readonly diary: DiaryUseCases;
   readonly foods: FoodUseCases;
   readonly water: WaterUseCases;
+  /** The share sheet or a download, for the dietitian report's CSV (DAT-3) */
+  readonly files: FileSharing;
   readonly bus: ChangeBus;
 }
 

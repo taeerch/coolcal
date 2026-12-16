@@ -222,7 +222,7 @@ Requirement IDs are stable and are referenced by tests and ADRs.
 | DAT-1 | Full export to a versioned JSON backup. The backup can optionally be passphrase-encrypted (strongly recommended). | M |
 | DAT-2 | Restore from backup. The restore is validated, migrated if older, and done in one transaction. | M |
 | DAT-3 | CSV export of the diary, measurements, hydration and workouts. Encoding is UTF-8 **with BOM**, so Hebrew opens correctly in Excel. | M |
-| DAT-7 | **Share-with-dietitian report** (owner requirement): choose a date range and get a readable Hebrew report with daily food entries (planned vs actual, substitutions, skipped meals), daily totals, adherence summary, and optionally measurements and trend. It is shared through the iOS share sheet (WhatsApp, Mail, Files) as **PDF** (via the browser's print-to-PDF of an RTL HTML report) and/or as **CSV/Excel**. The report contains only the selected range and sections. | M |
+| DAT-7 | **Share-with-dietitian report** (owner requirement): choose a date range and get a readable Hebrew report with daily food entries (planned vs actual, substitutions, skipped meals), daily totals, adherence summary, and optionally measurements and trend. It is shared through the iOS share sheet (WhatsApp, Mail, Files) as **PDF** (via the browser's print-to-PDF of an RTL HTML report) and/or as **CSV/Excel**. The report contains only the selected range and sections. Built as DL-104 (the iPhone print check is pending). | M |
 | DAT-4 | "Delete all data", with confirmation. | M |
 | DAT-5 | Backup reminder when the last backup is more than N days old (default 7). | M |
 | DAT-6 | Request persistent storage from the browser and show the result in Settings. | M |

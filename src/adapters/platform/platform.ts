@@ -39,8 +39,8 @@ export function browserStoragePersistence(storage: StorageManager | undefined = 
  */
 export function browserFileSharing(nav: Navigator = navigator, doc: Document = document): FileSharing {
   return {
-    async save({ name, text }) {
-      const file = new File([text], name, { type: 'application/json' });
+    async save({ name, text, type = 'application/json' }) {
+      const file = new File([text], name, { type });
       if (nav.canShare?.({ files: [file] })) {
         try {
           await nav.share({ files: [file] });

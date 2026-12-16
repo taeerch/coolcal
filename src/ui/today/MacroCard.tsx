@@ -107,7 +107,7 @@ function MacroRow(props: {
 type T = ReturnType<typeof useI18n>['t'];
 
 /** "יעד 1,800", "טווח 90–110", "לפחות 25", "עד 60", or a number with a range. */
-function targetText(target: NutrientTarget, value: (v: number) => string, t: T): string {
+export function targetText(target: NutrientTarget, value: (v: number) => string, t: T): string {
   const parts: string[] = [];
   if (target.ideal !== undefined) parts.push(t('macros.target.ideal', { n: value(target.ideal) }));
   if (target.min !== undefined && target.max !== undefined)

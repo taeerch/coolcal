@@ -6,6 +6,7 @@ import { PlanDraft } from '../plan/PlanDraft';
 import { PlanScreen } from '../plan/PlanScreen';
 import { Settings } from '../screens/Settings';
 import { History } from '../history/History';
+import { Report } from '../history/Report';
 import type { DiaryDay } from '../../domain/shared/diaryDay';
 import { isDiaryDay } from '../../domain/shared/diaryDay';
 import { Today } from '../today/Today';
@@ -57,6 +58,10 @@ export function App() {
           <Route path="/history">
             <History />
           </Route>
+          {/* The dietitian report (DAT-7), under the History tab */}
+          <Route path="/report">
+            <Report />
+          </Route>
           {/* A day opened from History (DIA-1, DIA-2): Today's screen, at that day */}
           <Route path="/day/:day">
             {(params) =>
@@ -90,7 +95,7 @@ export function App() {
             aria-current={
               location === tab.path ||
               (tab.path !== '/' && location.startsWith(`${tab.path}/`)) ||
-              (tab.path === '/history' && location.startsWith('/day/'))
+              (tab.path === '/history' && (location.startsWith('/day/') || location === '/report'))
                 ? 'page'
                 : undefined
             }
