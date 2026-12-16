@@ -104,6 +104,7 @@ describe('amounts of a product (NUT-4)', () => {
   it('a unit word matches the product unit, singular or plural', () => {
     expect(sameUnitWord('בקבוקים', 'בקבוק')).toBe(true);
     expect(sameUnitWord('כפות', 'כף')).toBe(true);
+    expect(sameUnitWord('קופסאות', 'קופסה')).toBe(true); // owner, DL-105
     expect(sameUnitWord('כף', 'כפות')).toBe(true);
     expect(sameUnitWord('פרוסות', 'פרוסה')).toBe(true);
     expect(sameUnitWord('גביע', 'בקבוק')).toBe(false);

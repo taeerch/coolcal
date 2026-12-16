@@ -26,6 +26,7 @@ import { addDays, type DiaryDay } from '../../domain/shared/diaryDay';
 import { hasStepper, replacesCheckbox } from '../../domain/units/stepper';
 import { useQuery, useServices } from '../app/services';
 import { PendingChanges } from '../plan/PendingChanges';
+import { MeasurementReminders } from '../body/Body';
 import { MacroCard } from './MacroCard';
 import { ProductLine } from './ProductLine';
 import { WaterCard } from './WaterCard';
@@ -104,6 +105,7 @@ export function Today({ initialDay }: { initialDay?: DiaryDay } = {}) {
         <SettingsLink />
       </header>
       <BackupReminder />
+      <MeasurementReminders />
       <PendingChanges />
       {data && (
         <nav className="day-nav" aria-label={t('today.days')}>

@@ -31,6 +31,7 @@ function renderAt(path: string, locale: 'he' | 'en' = 'he') {
       report: async () => ({ today: day, days: [] }),
     },
     plans: { pendingEdit: async () => null },
+    body: { overview: async () => ({ due: [] }) },
     foods: { list: async () => [] },
     water: { day: async () => ({ day, drinks: [], totalMl: 0, glassMl: 250, targetMl: null }) },
   } as unknown as AppServices;

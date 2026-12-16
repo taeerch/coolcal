@@ -3,6 +3,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { WaterEntry } from '../../domain/water/water';
+import type { Measurement } from '../../domain/body/measurement';
 import type { DataStore, UnitOfWork } from '../../application/ports';
 import { STORES, STORE_NAMES } from '../../domain/backup/backup';
 import type { GoalChange, Settings, UserProfile } from '../../domain/profile/profile';
@@ -92,6 +93,25 @@ describe.each(adapters)('UnitOfWork contract: %s', (_name, make) => {
     ).rejects.toThrow('crash in the middle');
     expect(await uow.read((r) => r.profile.get())).toBeUndefined();
     expect(await uow.read((r) => r.goals.list())).toEqual([]);
+  });
+
+  it('measurements: by id, a changed value and a soft delete kept (BOD-5)', async () => {
+    const uow = make();
+    const weight = (n: number, value: number) =>
+      ({ ...meta(n), takenAt: at, diaryDay: '2027-01-05', kind: 'weight', value, device: 'seca' }) as Measurement;
+    await uow.write(async (r) => {
+      await r.measurements.add(weight(81, 80));
+      await r.measurements.add(weight(82, 79));
+      await r.measurements.put({ ...weight(81, 80), value: 81 });
+      await r.measurements.put({ ...weight(82, 79), deletedAt: at });
+    });
+    const list = await uow.read((r) => r.measurements.list());
+    expect(list.map((m) => [m.value, m.deletedAt !== undefined]).sort()).toEqual([
+      [79, true],
+      [81, false],
+    ]);
+    expect((await uow.read((r) => r.measurements.get(id(81))))?.value).toBe(81);
+    expect(await uow.read((r) => r.measurements.get(id(83)))).toBeUndefined();
   });
 
   it('adding the same id twice fails (append-only records)', async () => {

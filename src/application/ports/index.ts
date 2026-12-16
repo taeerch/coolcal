@@ -56,6 +56,9 @@ export interface GoalChangeRepository {
 export interface MeasurementRepository {
   add(measurement: Measurement): Promise<void>;
   list(): Promise<Measurement[]>;
+  get(id: Id): Promise<Measurement | undefined>;
+  /** A changed value or a soft delete (BOD-5) */
+  put(measurement: Measurement): Promise<void>;
 }
 
 /** Small key-value store for app-level facts: the local user id, schema version (DATA_MODEL §5). */

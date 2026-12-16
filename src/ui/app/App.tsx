@@ -5,6 +5,7 @@ import { Backup } from '../screens/Backup';
 import { PlanDraft } from '../plan/PlanDraft';
 import { PlanScreen } from '../plan/PlanScreen';
 import { Settings } from '../screens/Settings';
+import { Body } from '../body/Body';
 import { History } from '../history/History';
 import { Report } from '../history/Report';
 import type { DiaryDay } from '../../domain/shared/diaryDay';
@@ -18,18 +19,6 @@ const TABS: { path: string; label: MessageKey }[] = [
   { path: '/plan', label: 'nav.plan' },
   { path: '/body', label: 'nav.body' },
 ];
-
-function Placeholder({ title }: { title: MessageKey }) {
-  const { t } = useI18n();
-  return (
-    <section className="screen">
-      <header className="screen-header">
-        <h1>{t(title)}</h1>
-      </header>
-      <p className="muted">{t('screen.comingSoon')}</p>
-    </section>
-  );
-}
 
 function NotFound() {
   const { t } = useI18n();
@@ -71,11 +60,9 @@ export function App() {
           <Route path="/plan/draft/:id">{(params) => <PlanDraft versionId={params.id} />}</Route>
           {/* The address before DL-74, in case a page is still open on it */}
           <Route path="/plan/review/:id">{(params) => <Redirect to={`/plan/draft/${params.id}`} replace />}</Route>
-          {TABS.filter((tab) => tab.path === '/body').map((tab) => (
-            <Route key={tab.path} path={tab.path}>
-              <Placeholder title={tab.label} />
-            </Route>
-          ))}
+          <Route path="/body">
+            <Body />
+          </Route>
           <Route path="/settings/backup">
             <Backup />
           </Route>

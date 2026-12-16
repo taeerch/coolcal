@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import type { ChangeBus, ChangeTopic } from '../../application/changes';
 import type { FileSharing } from '../../application/ports';
 import type { BackupUseCases } from '../../application/usecases/backup';
+import type { BodyUseCases } from '../../application/usecases/body';
 import type { DiaryUseCases } from '../../application/usecases/diary';
 import type { FoodUseCases } from '../../application/usecases/foods';
 import type { ImportUseCases } from '../../application/usecases/import';
@@ -21,6 +22,7 @@ export interface AppServices {
   readonly diary: DiaryUseCases;
   readonly foods: FoodUseCases;
   readonly water: WaterUseCases;
+  readonly body: BodyUseCases;
   /** The share sheet or a download, for the dietitian report's CSV (DAT-3) */
   readonly files: FileSharing;
   readonly bus: ChangeBus;

@@ -48,6 +48,7 @@ import { formatConstraint } from './format';
 import { ignoredLinesOf } from './importSession';
 import { PlanMenu, weekdayShortKey } from './PlanMenu';
 import { QuantityEditor } from './QuantityEditor';
+import { linkSameFood, sameFoodCount, sameFoodLinked } from '../../domain/plan/matches';
 import { LimitsEditor, PartProduct, PortionCheck, profilesOf } from './ProductPanel';
 import type { FoodView } from '../../application/usecases/foods';
 import type { OptionPart } from '../../domain/plan/plan';
@@ -659,7 +660,25 @@ function OptionEditor(props: {
           <PartProduct
             part={part}
             foods={props.foods}
-            onLink={(foodId) => update((o) => ({ ...o, parts: replaceAt(o.parts, pi, (x) => withFood(x, foodId)) }))}
+            // The same food in other meals gets the same product, each with its own amount (owner, DL-105).
+            sameCount={part.foodId ? sameFoodCount(props.templates, part.foodText, part.foodId) - 1 : 0}
+            suggested={part.foodId ? undefined : sameFoodLinked(props.templates, part.foodText)}
+            onLink={(foodId) =>
+              change(
+                (ts) =>
+                  linkSameFood(
+                    editLinked(ts, at, linked, (acc, place) =>
+                      editOption(acc, place, (o) => ({
+                        ...o,
+                        parts: replaceAt(o.parts, pi, (x) => withFood(x, foodId)),
+                      })),
+                    ),
+                    part.foodText,
+                    part.foodId,
+                    foodId,
+                  ).templates,
+              )
+            }
           />
           {option.parts.length > 1 && (
             <div className="actions">

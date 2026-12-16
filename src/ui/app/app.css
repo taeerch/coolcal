@@ -1221,3 +1221,33 @@ details > summary {
     display: table-header-group;
   }
 }
+
+/* Body measurements (BOD-1…BOD-5). */
+.series-card h2 {
+  margin-block: 0 4px;
+  font-size: 1.05rem;
+}
+.series-latest {
+  margin-block: 0 4px;
+}
+.series-latest strong {
+  font-size: 1.4rem;
+}
+.series-card p {
+  margin-block: 2px;
+}
+.measurement-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.measurement-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-block: 8px;
+  border-block-end: 1px solid var(--line);
+}
+.measurement-row .actions {
+  gap: 16px;
+}

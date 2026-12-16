@@ -8,6 +8,7 @@ import { memoryStorage } from '../../adapters/persistence/memory/unitOfWork';
 import { ChangeBus } from '../../application/changes';
 import { diaryUseCases } from '../../application/usecases/diary';
 import { foodUseCases } from '../../application/usecases/foods';
+import { bodyUseCases } from '../../application/usecases/body';
 import { waterUseCases } from '../../application/usecases/water';
 import { planUseCases } from '../../application/usecases/plan';
 import { profileUseCases } from '../../application/usecases/profile';
@@ -150,6 +151,7 @@ async function renderToday(withPlan = true, fishLabel = false, change = (t: DayT
     diary,
     water,
     foods,
+    body: bodyUseCases({ uow, clock, ids, bus }),
     backup: { status: async () => ({ due: false }) },
   } as unknown as AppServices;
   render(

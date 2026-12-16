@@ -106,6 +106,8 @@ export function labelInputOf(food: Food, profile: NutritionProfile): LabelInput 
 
 const PLURALS: readonly [string, string][] = [
   ['ים', ''],
+  // "קופסאות" and "קופסה" (owner, DL-105)
+  ['אות', 'ה'],
   ['ות', 'ה'],
   ['ות', 'ת'],
   ['ות', ''],

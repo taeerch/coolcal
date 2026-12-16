@@ -14,6 +14,7 @@ import { profileUseCases } from '../../application/usecases/profile';
 import { planUseCases } from '../../application/usecases/plan';
 import { diaryUseCases } from '../../application/usecases/diary';
 import { foodUseCases } from '../../application/usecases/foods';
+import { bodyUseCases } from '../../application/usecases/body';
 import { waterUseCases } from '../../application/usecases/water';
 import { importUseCases } from '../../application/usecases/import';
 import { formatUuidV7 } from '../../domain/shared/id';
@@ -81,6 +82,7 @@ function renderApp(path = '/') {
           foods,
           water: waterUseCases({ uow, clock, ids, bus }),
           files,
+          body: bodyUseCases({ uow, clock, ids, bus }),
         }}
       />
     </Router>,

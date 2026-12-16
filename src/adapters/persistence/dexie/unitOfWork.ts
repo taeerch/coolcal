@@ -28,6 +28,10 @@ function repositories(db: CoolcalDb): Repositories {
         await db.measurements.add(m);
       },
       list: () => db.measurements.toArray(),
+      get: (id) => db.measurements.get(id),
+      put: async (m) => {
+        await db.measurements.put(m);
+      },
     },
     meta: {
       get: async (key) => (await db.meta.get(key))?.value,

@@ -34,6 +34,10 @@ export const profilesOf = (foods: readonly FoodView[]): ProfilesByFood =>
 export function PartProduct(props: {
   part: OptionPart;
   foods: readonly FoodView[];
+  /** Other parts of the menu with the same food words and this product (DL-105) */
+  sameCount?: number;
+  /** For a part with no product: the one linked to the same words elsewhere in the menu (DL-105) */
+  suggested?: Id | undefined;
   onLink: (foodId: Id | undefined) => void;
 }) {
   const { t, num } = useI18n();
@@ -95,6 +99,9 @@ export function PartProduct(props: {
             })}
           </p>
         )}
+        {(props.sameCount ?? 0) > 0 && (
+          <p className="muted small-print">{t('food.sameElsewhere', { n: props.sameCount ?? 0 })}</p>
+        )}
         {reference && <p className="muted small-print">{t('food.fromReference')}</p>}
         {beforeCooking && <p className="deviation">{t('food.rawWarning')}</p>}
         {!amount.ok && amount.error === 'unknownUnit' && (
@@ -120,9 +127,15 @@ export function PartProduct(props: {
     );
   }
 
+  const suggested = props.suggested ? foods.find((f) => f.food.id === props.suggested) : undefined;
   return (
     <div className="product">
       <p className="muted">{t('food.noValues')}</p>
+      {suggested && (
+        <button type="button" className="secondary small" onClick={() => props.onLink(suggested.food.id)}>
+          {t('food.useSame', { name: foodName(suggested.food) })}
+        </button>
+      )}
       <FoodSearch initial={part.foodText} onChoose={props.onLink} />
       <div className="actions">
         <button type="button" className="secondary small" onClick={() => setForm('new')}>

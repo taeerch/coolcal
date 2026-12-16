@@ -7,6 +7,7 @@ import { importUseCases } from './application/usecases/import';
 import { planUseCases } from './application/usecases/plan';
 import { diaryUseCases } from './application/usecases/diary';
 import { foodUseCases } from './application/usecases/foods';
+import { bodyUseCases } from './application/usecases/body';
 import { waterUseCases } from './application/usecases/water';
 import { profileUseCases } from './application/usecases/profile';
 import { CoolcalDb } from './adapters/persistence/dexie/db';
@@ -36,6 +37,7 @@ const services = {
   diary: diaryUseCases({ uow, clock: systemClock, ids, bus }),
   foods: foodUseCases({ uow, clock: systemClock, ids, bus, catalog: fetchReferenceCatalog() }),
   water: waterUseCases({ uow, clock: systemClock, ids, bus }),
+  body: bodyUseCases({ uow, clock: systemClock, ids, bus }),
   files,
   // The OCR engine loads only when a PDF is imported (ADR 0004): it is not part of the first download.
   imports: importUseCases({ ocr: tesseractOcr(), plans, ids }),

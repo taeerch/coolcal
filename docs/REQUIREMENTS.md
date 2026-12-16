@@ -184,11 +184,11 @@ Requirement IDs are stable and are referenced by tests and ADRs.
 
 | ID | Requirement | Pri |
 |---|---|---|
-| BOD-1 | Record a measurement: date and time, kind (body weight, waist circumference, body-composition value), value and **device/method** (home scale, seca body-composition analyser, tape). The default circumference is **waist at navel level** (owner decision). The measurement site is stored so readings stay comparable. More circumferences can be enabled later. | M |
-| BOD-2 | **Two reminder schedules** (owner requirement): home-scale weight **weekly**; seca weighing + waist **every 14 days**. Both intervals are configurable and shown as in-app "due" banners (no push needed). Off-cycle measurements are allowed. | M |
+| BOD-1 | Record a measurement: date and time, kind (body weight, waist circumference, body-composition value), value and **device/method** (home scale, seca body-composition analyser, tape). The default circumference is **waist at navel level** (owner decision). The measurement site is stored so readings stay comparable. More circumferences can be enabled later. Built as DL-106. | M |
+| BOD-2 | **Two reminder schedules** (owner requirement): home-scale weight **weekly**; seca weighing + waist **every 14 days**. Both intervals are configurable and shown as in-app "due" banners (no push needed). Off-cycle measurements are allowed. Built as DL-106: a schedule starts with its first measurement. | M |
 | BOD-3 | Trend charts for weight and each circumference over 3 months, 6 months, 1 year and all time, with the change since the previous session and since the start. | M |
 | BOD-4 | Trend lines suit the data density. With weekly or bi-weekly points, show point-to-point change and a linear trend over the last N measurements. A 7-day moving average is not used, because there are too few points. There are no conclusions from a single point, and "too few measurements" appears when there are fewer than 3 sessions. | M |
-| BOD-5 | Edit and delete measurements. | M |
+| BOD-5 | Edit and delete measurements. Built as DL-106. | M |
 | BOD-6 | **Export measurement history** (table + trend) to share or to keep (see DAT-7). | M |
 | BOD-7 | **Trends are computed per device.** Home-scale and seca weights are never merged into one trend line, because devices differ in calibration and conditions. They can be shown on one chart as separate series. | M |
 | BOD-8 | Optional body-composition values from the seca report: **body-fat %** and **muscle mass** (owner: the device provides them; support is optional). Stored as additional measurement kinds with device = seca; same per-device trend rules (BOD-7). | C |

@@ -58,6 +58,8 @@ export function memoryStorage(): MemoryStorage {
       measurements: {
         add: async (m) => add('measurements', m),
         list: async () => all<Measurement>('measurements'),
+        get: async (id) => all<Measurement>('measurements').find((m) => m.id === id),
+        put: async (m) => put('measurements', m),
       },
       meta: {
         get: async (k) => (s.meta.get(k) as { value: string } | undefined)?.value,

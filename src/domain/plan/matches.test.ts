@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Id } from '../shared/id';
 import type { Instant } from '../shared/instant';
-import { applyMatches, matchKey, rememberedMatches } from './matches';
+import { applyMatches, linkSameFood, matchKey, rememberedMatches, sameFoodCount, sameFoodLinked } from './matches';
 import type { DayTemplate, OptionPart } from './plan';
 
 const templateWith = (...parts: OptionPart[]): DayTemplate => ({
@@ -59,5 +59,57 @@ describe('remembered food matches (IMP-7, DL-97)', () => {
       undefined,
     ]);
     expect(count).toBe(1);
+  });
+});
+
+describe('the same food in several meals (owner, DL-105)', () => {
+  const parts = (t: DayTemplate) =>
+    t.meals.flatMap((m) => m.components.flatMap((c) => c.options.flatMap((o) => o.parts)));
+  // A can at dinner, two at lunch, one already linked to another product, and something else.
+  const menu = [
+    templateWith(
+      {
+        ...part('Synthetic canned'),
+        quantity: { kind: 'amount', amount: { kind: 'exact', value: 1 }, unit: { kind: 'piece', label: 'can' } },
+      },
+      {
+        ...part('synthetic  CANNED'),
+        quantity: { kind: 'amount', amount: { kind: 'exact', value: 2 }, unit: { kind: 'piece', label: 'cans' } },
+      },
+      part('synthetic canned', 'other'),
+      part('synthetic rice'),
+    ),
+  ];
+
+  it('linking one links every part with the same words that had nothing; each keeps its amount', () => {
+    const { templates, count } = linkSameFood(menu, 'synthetic canned', undefined, 'canned' as Id);
+    expect(count).toBe(2);
+    const after = templates[0] ? parts(templates[0]) : [];
+    expect(after.map((p) => p.foodId)).toEqual(['canned', 'canned', 'other', undefined]);
+    expect(after.map((p) => p.quantity)).toEqual(menu[0] ? parts(menu[0]).map((p) => p.quantity) : []);
+    expect(sameFoodCount(templates, 'Synthetic Canned', 'canned' as Id)).toBe(2);
+    expect(sameFoodLinked(templates, 'synthetic canned')).toBe('canned');
+    expect(sameFoodLinked(templates, 'synthetic rice')).toBeUndefined();
+    expect(sameFoodLinked(templates, '...')).toBeUndefined();
+  });
+
+  it('a change or an unlink reaches the parts that had the same product, not the others', () => {
+    const linked = linkSameFood(menu, 'synthetic canned', undefined, 'canned' as Id).templates;
+    const changed = linkSameFood(linked, 'synthetic canned', 'canned' as Id, 'canned2' as Id).templates;
+    expect(changed[0] ? parts(changed[0]).map((p) => p.foodId) : []).toEqual([
+      'canned2',
+      'canned2',
+      'other',
+      undefined,
+    ]);
+    const unlinked = linkSameFood(changed, 'synthetic canned', 'canned2' as Id, undefined);
+    expect(unlinked.count).toBe(2);
+    expect(unlinked.templates[0] ? parts(unlinked.templates[0]).map((p) => 'foodId' in p) : []).toEqual([
+      false,
+      false,
+      true,
+      false,
+    ]);
+    expect(linkSameFood(menu, '', undefined, 'x' as Id).count).toBe(0);
   });
 });

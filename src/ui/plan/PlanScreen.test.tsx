@@ -379,6 +379,87 @@ describe('PDF import → the plan as a menu → plan in force', () => {
     expect(await screen.findByText('מוצר: ⁨אורז לבן, מבושל⁩')).toBeTruthy();
   });
 
+  it('DL-105: label values entered once reach the same food in another meal, each with its own amount', async () => {
+    await renderPlan([
+      ['ארוחת צהריים:', '2 קופסאות שימור סינתטי'],
+      ['ארוחת ערב:', '1 קופסה שימור סינתטי'],
+    ]);
+    await choose(syntheticPdf([syntheticJpeg(1)]));
+    await screen.findByRole('heading', PLAN_H1);
+    const editor = () => document.querySelector('.option-editor') as HTMLElement;
+
+    fireEvent.click(screen.getByRole('button', { name: /^1 קופסה שימור סינתטי/ }));
+    fireEvent.click(within(editor()).getByRole('button', { name: 'הזנת ערכים מהתווית' }));
+    fireEvent.change(within(editor()).getByLabelText(/^קלוריות/), { target: { value: '100' } });
+    fireEvent.change(within(editor()).getByLabelText(/^חלבון/), { target: { value: '25' } });
+    fireEvent.change(within(editor()).getByLabelText('כמה גרם ביחידה'), { target: { value: '120' } });
+    fireEvent.click(within(editor()).getByRole('button', { name: 'שמירת המוצר' }));
+    expect(await within(editor()).findByText('מנה אחת: ⁨120⁩ קלוריות · ⁨30⁩ גרם חלבון')).toBeTruthy();
+    expect(within(editor()).getByText(/^אותו מוצר מחובר גם ל-⁨1⁩ פריטים נוספים/)).toBeTruthy();
+
+    // Lunch: the same product, two cans.
+    fireEvent.click(screen.getByRole('button', { name: /^2 קופסאות שימור סינתטי/ }));
+    expect(within(editor()).getByText('מוצר: ⁨שימור סינתטי⁩')).toBeTruthy();
+    expect(within(editor()).getByText('מנה אחת: ⁨240⁩ קלוריות · ⁨60⁩ גרם חלבון')).toBeTruthy();
+
+    // Removing it there removes it from both.
+    fireEvent.click(within(editor()).getByRole('button', { name: 'הסרת המוצר' }));
+    expect(await within(editor()).findByText('ערכים תזונתיים: עוד לא הוזנו.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^1 קופסה שימור סינתטי/ }));
+    expect(within(editor()).queryByText(/^מוצר:/)).toBeNull();
+  });
+
+  it('DL-105: a menu linked before offers the product linked to the same words elsewhere, in one tap', async () => {
+    const { plans, foods, location } = await renderPlan();
+    const canned = await foods.saveLabel({
+      name: 'שימור סינתטי',
+      basisUnit: 'g',
+      energyKcal: 100,
+      protein: 25,
+      carbohydrate: 0,
+      fat: 1,
+      servings: [],
+    });
+    if (!canned.ok) throw new Error('not saved');
+    const can = (value: number, foodId?: string) => ({
+      foodText: 'שימור סינתטי',
+      quantity: { kind: 'amount', amount: { kind: 'exact', value }, unit: { kind: 'g' } },
+      ...(foodId && { foodId: foodId as never }),
+    });
+    const meal = (key: string, name: string, part: ReturnType<typeof can>) => ({
+      key,
+      name,
+      optional: false,
+      allowEatenOut: false,
+      components: [
+        {
+          key: `c-${key}`,
+          selection: { kind: 'chooseOne' },
+          options: [{ key: `o-${key}`, parts: [part], constraints: [] }],
+        },
+      ],
+    });
+    const id = await plans.createDraft({
+      name: 'synthetic',
+      source: { kind: 'manual' },
+      instructions: [],
+      dayTemplates: [
+        {
+          key: 't',
+          name: 'day',
+          weekdays: [0, 1, 2, 3, 4, 5, 6],
+          meals: [meal('lunch', 'צהריים', can(200)), meal('dinner', 'ערב', can(100, canned.value.food.id))],
+        },
+      ] as never,
+    });
+    act(() => location.navigate(`/plan/draft/${id}`));
+    fireEvent.click(await screen.findByRole('button', { name: /^200 גרם שימור סינתטי/ }));
+    const editor = () => document.querySelector('.option-editor') as HTMLElement;
+    fireEvent.click(within(editor()).getByRole('button', { name: /^לחבר ל"⁨שימור סינתטי⁩"/ }));
+    expect(await within(editor()).findByText('מוצר: ⁨שימור סינתטי⁩')).toBeTruthy();
+    expect(within(editor()).getByText('מנה אחת: ⁨200⁩ קלוריות · ⁨50⁩ גרם חלבון')).toBeTruthy();
+  });
+
   it('DL-82/DL-83/DL-84: type "1 בקבוק", enter the label, see one portion against the item’s limits', async () => {
     await renderPlan([['ארוחת ביניים:', 'גביע יוגורט / משקה סינתטי (עד 160 קלוריות)']]);
     await choose(syntheticPdf([syntheticJpeg(1)]));

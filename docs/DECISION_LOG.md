@@ -114,6 +114,8 @@
 | [DL-102](#dl-102) | History, first slice: a week or a month, averages over logged days, days on target | Product / UX | Decided |
 | [DL-103](#dl-103) | Menu changes that are not in force yet are said on Today and the plan screen, with the save at hand | UX / bug | Decided |
 | [DL-104](#dl-104) | The dietitian report: a range of days, printed to PDF by the browser, and the same rows as CSV | Product / platform | Decided; iPhone print check pending |
+| [DL-105](#dl-105) | The same food in several meals: one product, entered once, each item with its own amount | Product / UX | Decided |
+| [DL-106](#dl-106) | Body measurements, first slice: sessions, per-device series, reminders that start with the first measurement | Product | Decided |
 
 ---
 
@@ -1133,3 +1135,30 @@
 - **Trade-off:** the PDF takes two taps on the iPhone (print, then share). Whether `window.print()` opens from the app added to the Home Screen is **not verified on her iPhone**. If it does not, the fallback is to share the report as an HTML file. The report has no charts yet.
 - **In one sentence:** "The report is a page in the app for the days she picks; the browser prints it to a Hebrew PDF, and the same rows go out as a CSV that Excel opens in Hebrew."
 - **Status:** decided and built (2026-12-16); **iPhone check pending** (print → share as PDF, CSV through the share sheet, opened in Excel). **Links:** DAT-3, DAT-7, US-14, DL-12, DL-61, DL-96, DL-102, NUT-6.
+
+## DL-105 The same food in several meals: one product, entered once, each item with its own amount
+- **Problem:** the owner: the same product appears in several meals (one can of a product at dinner, two cans at lunch). The amounts differ, but the values per can are the same, and she had to enter them in each meal. Two causes: a product was linked to one item only (DL-78 carries an edit only to the same meal on another day type), and "קופסאות" was not read as the plural of "קופסה", so "2 cans" did not use the can's size.
+- **Options:** (a) link a product to every item with the same food words when it is linked to one; (b) a shared list of "menu foods" edited in one place; (c) leave linking per item and copy values by hand.
+- **Decision:** (a).
+  - Linking a product (from the database, from a label, or "change food") links it to every item in the menu whose food has the same words (DL-97's match) and that had what this one had: no product, or the same product. An item linked to another product keeps it. Removing it removes it from those items too. Each item keeps its own amount.
+  - Editing the product's values already changes them for every item linked to it, since they share one product.
+  - For a menu linked before this change: an item with no product offers, in one tap, the product linked to the same words elsewhere in the menu. A linked item says how many more items share it.
+  - "קופסאות" now matches "קופסה" as a unit word.
+- **Why:** it is what she expects from "the same product", with no new screen. It keeps each item's amount, which is the dietitian's.
+- **Trade-off:** words must match: a food written with an extra word ("X in water" beside "X") is another food to the menu, and is linked on its own. The change is in the edit copy until "save changes" (DL-103).
+- **In one sentence:** "A product entered for one item reaches every item with the same food, each with its own amount."
+- **Status:** decided and built (2026-12-16). **Links:** DL-78, DL-82, DL-88, DL-97, DL-103.
+
+## DL-106 Body measurements, first slice: sessions, per-device series, reminders that start with the first measurement
+- **Problem:** part 9 (BOD-1…BOD-8, US-11): record weight, waist and the seca's body composition, see how each changes, be reminded weekly (home scale) and every 14 days (seca and waist), and correct mistakes. Open choices: how a session is entered, what a trend is with few points, when a reminder starts, and what counts as a mistake.
+- **Options:** for reminders, (a) from day one for both schedules, or (b) a schedule starts with its first measurement; for the trend, (a) a moving average, or (b) a straight line over the last few measurements (BOD-4); for typos, (a) accept any positive number, or (b) plausible ranges.
+- **Decision:**
+  - Two entries: "weigh in at home" (weight, and optionally the waist) and "measure on the seca" (weight, waist at the navel with a tape, and optionally body fat % and muscle mass from the seca report, BOD-8). A session is saved together (one session id), on a chosen day up to today.
+  - A series is one kind from one device, never merged (BOD-7): home-scale weight, seca weight, waist, body fat, muscle mass. Each shows its latest value, the change since the one before and since the first, and from three measurements a straight-line trend per week over the last six; below three, "too few measurements".
+  - Reminders (b): the home weigh-in when the last home-scale weight is 7 days old, the seca session when the last seca or waist measurement is 14 days old; shown on the body tab and on Today. Intervals are set from 1 to 90 days. The onboarding measurement starts its schedule.
+  - Values outside plausible ranges (weight 20–400 kg, waist 30–250 cm, body fat 1–75 %, muscle 5–200 kg) are refused as typos. Values are stored in kg and cm and shown in the user's units (PRO-4).
+  - Every measurement can be corrected or deleted (BOD-5).
+- **Why:** someone who never weighs at home should not be reminded weekly to; a straight line over a few points says more than an average of two; a typo of 780 kg would bend every trend.
+- **Trade-off:** no charts yet; the trend is a number. Charts (BOD-3), the measurements in the dietitian report (BOD-6) and the period choice (3 months, 6 months, a year) come in the next slice.
+- **In one sentence:** "Measurements are entered by session, followed per device with the change and a simple trend, and remind only for the devices she uses."
+- **Status:** decided and built (2026-12-16). **Links:** BOD-1, BOD-2, BOD-4, BOD-5, BOD-7, BOD-8, US-11, PRO-4, Q-19, Q-22.

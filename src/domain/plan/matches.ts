@@ -55,3 +55,59 @@ export function applyMatches(
   }));
   return { templates: out, count };
 }
+
+// ---- The same food in several meals (owner, DL-105) ----
+
+const partsOf = (templates: readonly DayTemplate[]) =>
+  templates.flatMap((t) => t.meals.flatMap((m) => m.components.flatMap((c) => c.options.flatMap((o) => o.parts))));
+
+/**
+ * A product linked to (or unlinked from) one part goes to every part of the menu with the same food words that had
+ * what this one had before: no product, or the same product. A part linked to another product keeps it. Each part
+ * keeps its own amount ("a can" at dinner, "2 cans" at lunch): the values per can are the product's.
+ */
+export function linkSameFood(
+  templates: readonly DayTemplate[],
+  foodText: string,
+  before: Id | undefined,
+  after: Id | undefined,
+): { readonly templates: DayTemplate[]; readonly count: number } {
+  const key = matchKey(foodText);
+  let count = 0;
+  const out = templates.map((template) => ({
+    ...template,
+    meals: template.meals.map((meal) => ({
+      ...meal,
+      components: meal.components.map((component) => ({
+        ...component,
+        options: component.options.map((option) => ({
+          ...option,
+          parts: option.parts.map((part) => {
+            if (key === '' || before === after || part.foodId !== before || matchKey(part.foodText) !== key) {
+              return part;
+            }
+            count++;
+            if (after) return { ...part, foodId: after };
+            const rest: { -readonly [K in keyof typeof part]: (typeof part)[K] } = { ...part };
+            delete rest.foodId;
+            return rest;
+          }),
+        })),
+      })),
+    })),
+  }));
+  return { templates: out, count };
+}
+
+/** How many parts of the menu with these food words are linked to this product (the part itself included). */
+export function sameFoodCount(templates: readonly DayTemplate[], foodText: string, foodId: Id): number {
+  const key = matchKey(foodText);
+  return partsOf(templates).filter((p) => p.foodId === foodId && key !== '' && matchKey(p.foodText) === key).length;
+}
+
+/** A product already linked to these food words elsewhere in the menu, to offer for a part that has none. */
+export function sameFoodLinked(templates: readonly DayTemplate[], foodText: string): Id | undefined {
+  const key = matchKey(foodText);
+  if (key === '') return undefined;
+  return partsOf(templates).find((p) => p.foodId && matchKey(p.foodText) === key)?.foodId;
+}
