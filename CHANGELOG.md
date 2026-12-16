@@ -4,6 +4,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 
 ## [Unreleased]
 ### Changed
+- **Workout A and workout B** (owner, DL-114): the workout checkbox is two buttons, one of them or neither; History and the report count A and B apart, and the calendar shows the letter. A day ticked before still counts.
+- **Colour in the calories and macros card** (owner, DL-115): each nutrient has its own colour for its dot, number and bar; over a target the bar is red with stripes.
 - **Lists that open scroll in a small window** (owner, DL-112): an item's options, food search results, the day's water and coffee, all measurements and similar lists show about three rows and scroll inside.
 - **History is a summary and a calendar** (owner, DL-109): the long list of days is gone; the week or month is a small calendar (logged days tinted, workouts dotted) whose days open on Today's screen, and "open a date" opens any day.
 - **The dietitian report's PDF is made on the device** (owner, DL-110): printing did not work on her iPhone; "make a PDF", then "share the PDF" sends an A4 file through the share sheet. The report screen shows only the choices and the summary; days with no data are put together in one line.
@@ -30,6 +32,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 - PDF import: an alternative without an amount takes the nearest amount before it in the line, not the first one; it is still marked for checking. Found in the owner's first import of her real plan (IMP-4, DL-72).
 
 ### Added
+- **An item eaten with another meal** (owner, DL-113, CHK-17): on Today, drag an item's handle onto another meal, or tap the handle and choose the meal; it moves back the same way. Only that day changes; the item counts in the meal it was moved to, in History and in the report.
 - **Coffee** (COF-1, COF-2, COF-4, DL-111): on Today a button per coffee type logs a cup; types (name, cup size, additions such as milk or sugar from the foods, with an amount) are set in Settings; a cup's additions count once, as one entry outside meals, deleted with the cup; coffee can count toward the day's drinking.
 - **Workouts** (owner, DL-108, WRK-2/WRK-3 simplified): a checkbox on Today, "there was a workout this day"; History counts the workout days of the week or month, and the dietitian report marks them (also in the CSV).
 - **Measurement charts and the measurements in the report** (BOD-3, BOD-6, DL-107): on the body tab a chart per kind for 3 months, 6 months, a year or all, each device its own line, with a dashed trend line; the dietitian report adds the measurements of its dates (chart, values, change), and its CSV a row per measurement.

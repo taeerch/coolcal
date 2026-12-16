@@ -131,6 +131,7 @@ Requirement IDs are stable and are referenced by tests and ADRs.
 | CHK-4 | A food can be substituted with something outside the plan options. The entry is flagged as a substitution. | M |
 | CHK-5 | Unplanned foods can be added to a meal or as a standalone snack. | M |
 | CHK-16 | **One row per item, the same for every item** (owner, DL-91, DL-92, DL-94): the checkbox and the option's text, starting at the option logged last. An item with more than one option opens its list, the same in every state: the options alike (the plan's and the user's own), a tap to choose or swap, "+ also" for one more, and a search that shows the item's matching options first, then foods to add as a new alternative. An item with one option has no list. | M |
+| CHK-17 | **An item eaten with another meal** (owner, DL-113): on Today an item can be moved to another meal of that day, by dragging its handle or from a list of the day's meals, and moved back. Only the day changes, never the plan; the item counts in the meal it was moved to (states, History, the report). | S |
 | CHK-6 | A meal can be marked skipped. **There is no "complete meal" action** (owner decision 2026-12-14): the Today screen is a **checklist with checkmarks**, one per option; tapping a checked item again unchecks it. | M |
 | CHK-7 | Each meal shows one of these states: `not started`, `partial`, `complete`, `skipped`, `eaten out` (CHK-14). **Owner decision (2026-12-14):** once a diary day has ended, a non-optional meal left unmarked in a day that has **at least one logged item** counts as **skipped (automatic)**, i.e. zero intake for that meal, and is shown as such (distinguishable from an explicit skip). A day with **nothing logged at all** is **no data**: it is not counted as zero and is excluded from averages (a forgotten day is not a fasting day). Unmarked optional meals are "not needed" (PLN-11). | M |
 | CHK-14 | **Eaten out / restaurant meal** (owner request): a **checkbox "eaten out" next to the meal's title**, shown only on meals where it is enabled (**default: lunch only**; configurable per meal in the plan editor). Checking it replaces the meal's items, which are not counted as missing. A short description and the user's own kcal/macro estimate are optional, and an estimate is labelled "user estimate". Without an estimate, the meal's nutrients are unknown and the day's totals are marked incomplete (NUT-6). Expected to be rare. | M |
@@ -163,7 +164,7 @@ Requirement IDs are stable and are referenced by tests and ADRs.
 | ID | Requirement | Pri |
 |---|---|---|
 | DSH-1 | Shows totals for kcal, protein, carbohydrate, fat and fibre for the selected day. | M |
-| DSH-2 | Shows progress against targets and the remaining amount. | M |
+| DSH-2 | Shows progress against targets and the remaining amount. Each nutrient has its own colour (owner, DL-115). | M |
 | DSH-3 | Target source is always labelled: **"Dietitian target"** (explicit in the plan), **"Manual target"** (entered by the user, PLN-8) or **"Plan-derived"** (computed). Where a target has both an ideal value and an acceptable range, the dashboard shows both (e.g. a band for the range and a marker for the ideal), and status is "in range", "below" or "above". A plan-derived target is shown as a **range** (min–max across alternatives) plus the value for the default options, never a single false-precision number. | M |
 | DSH-4 | Totals update immediately whenever an entry is created, edited or deleted. | M |
 | DSH-5 | Incomplete data (unknown nutrients, unlogged meals) is visibly flagged. | M |
@@ -197,9 +198,9 @@ Requirement IDs are stable and are referenced by tests and ADRs.
 
 | ID | Requirement | Pri |
 |---|---|---|
-| WRK-1 | Define an A/B program manually: two named workouts with optional free-text descriptions. | M |
-| WRK-2 | Each day can be logged as `Workout A`, `Workout B`, `Rest`, or left unrecorded (the default, shown as "no data"). Optional additional activity can be added as free text with optional duration. First built in the owner's simpler form (DL-108): one "there was a workout" checkbox a day; A/B and rest wait. | M |
-| WRK-3 | Weekly and monthly frequency, and A/B alternation, are shown. Frequency built as DL-108 (History and the dietitian report). | M |
+| WRK-1 | Define an A/B program manually: two named workouts with optional free-text descriptions. For now the two are named "A" and "B" and have no descriptions (owner, DL-114). | M |
+| WRK-2 | Each day can be logged as `Workout A`, `Workout B`, `Rest`, or left unrecorded (the default, shown as "no data"). Optional additional activity can be added as free text with optional duration. First built in the owner's simpler form (DL-108): one "there was a workout" checkbox a day; then, on her word, "workout A" and "workout B", one or neither (DL-114). Rest and extra activity wait. | M |
+| WRK-3 | Weekly and monthly frequency, and A/B alternation, are shown. Frequency built as DL-108 (History and the dietitian report), with A and B counted apart (DL-114). | M |
 | WRK-4 | The schema allows exercises, sets, reps and load to be added later without changing session records. | M (design) |
 | WRK-5 | Upload a workout program PDF (reusing the import pipeline). | C |
 

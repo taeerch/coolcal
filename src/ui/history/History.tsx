@@ -145,6 +145,7 @@ export function Summary({ days }: { days: readonly DaySummary[] }) {
     'skipped',
     'skippedAuto',
     'eatenOut',
+    'moved',
   ] as const satisfies readonly MealState[];
   const meals = MEAL_ORDER.filter((s) => (period.meals[s] ?? 0) > 0).map((s) =>
     t('history.mealCount', { n: period.meals[s] ?? 0, state: t(`today.state.${s}`) }),
@@ -154,7 +155,11 @@ export function Summary({ days }: { days: readonly DaySummary[] }) {
     <section className="panel" aria-labelledby="summary-heading">
       <h2 id="summary-heading">{t('history.summary')}</h2>
       <p className="muted">{t('history.loggedDays', { n: period.logged, of: period.days })}</p>
-      <p className="muted">{t('history.workouts', { n: period.workouts, of: period.days })}</p>
+      <p className="muted">
+        {t('history.workouts', { n: period.workouts, of: period.days })}
+        {period.workoutsA + period.workoutsB > 0 &&
+          ` (${t('history.workoutsAB', { a: period.workoutsA, b: period.workoutsB })})`}
+      </p>
       {period.logged > 0 && (
         <>
           <dl className="summary-rows">
@@ -231,7 +236,9 @@ function DayGrid(props: {
             );
           const notes = [
             s?.logged ? t('history.cell.logged') : t('history.noData'),
-            ...(s?.workout ? [t('history.cell.workout')] : []),
+            ...(s?.workout
+              ? [s.workout === 'workout' ? t('history.cell.workout') : t('workout.kind', { kind: s.workout })]
+              : []),
           ];
           return (
             <Link
@@ -241,14 +248,22 @@ function DayGrid(props: {
               aria-label={`${d === props.today ? t('nav.today') : props.date(d, { weekday: 'long', day: 'numeric', month: 'numeric' })}: ${notes.join(', ')}`}
             >
               {number}
-              {s?.workout && <span className="workout-dot" aria-hidden="true" />}
+              {s?.workout === 'workout' && <span className="workout-dot" aria-hidden="true" />}
+              {(s?.workout === 'A' || s?.workout === 'B') && (
+                <span className="workout-letter" aria-hidden="true">
+                  {s.workout}
+                </span>
+              )}
             </Link>
           );
         })}
       </div>
       <p className="muted small-print day-grid-legend">
         <span className="legend-logged" aria-hidden="true" /> {t('history.cell.logged')}
-        <span className="workout-dot" aria-hidden="true" /> {t('history.cell.workout')}
+        <span className="workout-letter" aria-hidden="true">
+          A/B
+        </span>{' '}
+        {t('history.cell.workout')}
       </p>
       <label className="go-to-day">
         {t('history.goTo')}

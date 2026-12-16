@@ -7,6 +7,7 @@
 import type { NutrientValues } from '../nutrition/nutrients';
 import type { Meal } from '../plan/plan';
 import type { Quantity } from '../units/quantity';
+import { placedMealKey, placementOf, type ItemMove } from './arrange';
 import { outsidePlan, type DiaryEntry, type EntryKind, type MealState } from './diary';
 import type { DaySummary } from './summary';
 
@@ -55,16 +56,19 @@ export function reportDay(input: {
   readonly meals: readonly Meal[];
   readonly entries: readonly DiaryEntry[];
   readonly waterMl: number;
+  /** Items eaten with another meal that day: listed there (DL-113) */
+  readonly moves?: readonly ItemMove[];
 }): ReportDay {
   const live = input.entries.filter((e) => !e.deletedAt).sort((a, b) => a.loggedAt.localeCompare(b.loggedAt));
   const keys = new Set(input.meals.map((m) => m.key));
+  const placement = placementOf(input.meals, input.moves ?? []);
   return {
     summary: input.summary,
     meals: input.meals.map((m, i) => ({
       name: m.name,
       state: input.summary.meals[i]?.state ?? 'notStarted',
       byPortion: m.byPortion === true,
-      lines: live.filter((e) => e.plan?.mealKey === m.key).map(line),
+      lines: live.filter((e) => e.plan && placedMealKey(e, placement) === m.key).map(line),
     })),
     outside: live.filter((e) => !e.plan || !keys.has(e.plan.mealKey)).map(line),
     waterMl: input.waterMl,

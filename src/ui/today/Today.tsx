@@ -12,7 +12,7 @@ import {
   componentUse,
   kcalCap,
   mealEntries,
-  mealState,
+  dayMealState,
   optionEntries,
   otherEntries,
   outsidePlan,
@@ -20,6 +20,7 @@ import {
   additions,
   substitutions,
 } from '../../domain/diary/diary';
+import { arrangeMeals, placementOf, type ArrangedMeal, type Placement } from '../../domain/diary/arrange';
 import { roundNutrient } from '../../domain/nutrition/nutrients';
 import type { Component, Meal, PlanOption } from '../../domain/plan/plan';
 import { addDays, type DiaryDay } from '../../domain/shared/diaryDay';
@@ -32,6 +33,7 @@ import { ProductLine } from './ProductLine';
 import { WaterCard } from './WaterCard';
 import { WorkoutCard } from './WorkoutCard';
 import { CoffeeCard } from './CoffeeCard';
+import { MovableItem } from './MoveItem';
 import { AddFoodButton, AlternativeStep, OutsideRow, SnacksCard } from './OutsidePlan';
 import type { FoodView } from '../../application/usecases/foods';
 import { searchWords } from '../../domain/food/reference';
@@ -153,6 +155,7 @@ const STATE_LABEL: Partial<Record<MealState, MessageKey>> = {
   eatenOut: 'today.state.eatenOut',
   skippedAuto: 'today.state.skippedAuto',
   notNeeded: 'today.state.notNeeded',
+  moved: 'today.state.moved',
 };
 
 function DayBody({ view }: { view: DayView }) {
@@ -172,8 +175,13 @@ function DayBody({ view }: { view: DayView }) {
     );
   const meals = view.plan.template?.meals ?? [];
   const dayInfo = { ended: view.day < view.today, hasEntries: view.entries.length > 0 };
-  const states = meals.map((m) => mealState(m, view.entries, view.skippedMeals.includes(m.key), dayInfo));
-  const done = states.filter((s) => s === 'complete' || s === 'eatenOut' || s === 'skipped').length;
+  // Items eaten with another meal today are shown and counted there (DL-113).
+  const arranged = arrangeMeals(meals, view.moves);
+  const placement = placementOf(meals, view.moves);
+  const states = arranged.map((a) =>
+    dayMealState(a, view.entries, view.skippedMeals.includes(a.meal.key), dayInfo, placement),
+  );
+  const done = states.filter((s) => s === 'complete' || s === 'eatenOut' || s === 'skipped' || s === 'moved').length;
   const others = otherEntries(view.entries, meals);
 
   return (
@@ -185,24 +193,39 @@ function DayBody({ view }: { view: DayView }) {
           <strong>{t('today.progress', { done, total: meals.length })}</strong>
         </div>
       )}
-      {meals.map((meal, i) => (
-        <MealCard key={meal.key} meal={meal} state={states[i] ?? 'notStarted'} view={view} />
+      {arranged.map((a, i) => (
+        <MealCard
+          key={a.meal.key}
+          arranged={a}
+          meals={meals}
+          placement={placement}
+          state={states[i] ?? 'notStarted'}
+          view={view}
+        />
       ))}
       {others.length > 0 && <OtherEntries view={view} entries={others} />}
     </>
   );
 }
 
-function MealCard({ meal, state, view }: { meal: Meal; state: MealState; view: DayView }) {
-  const { t } = useI18n();
+function MealCard(props: {
+  arranged: ArrangedMeal;
+  meals: readonly Meal[];
+  placement: Placement;
+  state: MealState;
+  view: DayView;
+}) {
+  const { arranged, state, view } = props;
+  const meal = arranged.meal;
+  const { t, num } = useI18n();
   const { diary } = useServices();
-  const mine = mealEntries(view.entries, meal.key);
+  const mine = mealEntries(view.entries, meal.key, props.placement);
   const label = STATE_LABEL[state];
   const nothingLogged = mine.length === 0;
   const hidden = state === 'skipped' || state === 'eatenOut';
 
   return (
-    <section className={`panel meal-card ${state}`} aria-labelledby={`meal-${meal.key}`}>
+    <section className={`panel meal-card ${state}`} aria-labelledby={`meal-${meal.key}`} data-meal-key={meal.key}>
       <div className="meal-card-head">
         <h2 id={`meal-${meal.key}`}>
           {meal.name}
@@ -224,8 +247,17 @@ function MealCard({ meal, state, view }: { meal: Meal; state: MealState; view: D
       {state === 'eatenOut' && <p className="muted">{t('today.eatenOutNote')}</p>}
       {state === 'skipped' && <p className="muted">{t('today.skippedNote')}</p>}
       {!hidden &&
-        meal.components.map((component) => (
-          <ComponentRows key={component.key} meal={meal} component={component} view={view} />
+        arranged.items.map((item) => (
+          <MovableItem
+            key={`${item.home.key}/${item.component.key}`}
+            day={view.day}
+            item={item}
+            placedIn={meal}
+            meals={props.meals}
+            name={itemName(item.component, t, num)}
+          >
+            <ComponentRows meal={item.home} component={item.component} view={view} />
+          </MovableItem>
         ))}
       {!hidden && (
         <>
@@ -339,6 +371,13 @@ function ComponentRows({ meal, component, view }: { meal: Meal; component: Compo
       )}
     </div>
   );
+}
+
+/** An item's name for moving it (DL-113): its label, or its first option up to the first comma. */
+function itemName(component: Component, t: ReturnType<typeof useI18n>['t'], num: ReturnType<typeof useI18n>['num']) {
+  const first = component.options[0];
+  const text = component.label ?? (first ? formatOption(first, t, num) : '');
+  return text.split(',')[0]?.trim() ?? text;
 }
 
 /** Whether every word typed starts a word of the text, as the food search matches (DL-86). */

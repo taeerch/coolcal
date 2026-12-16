@@ -12,6 +12,7 @@ import type { Id } from '../shared/id';
 import type { Instant } from '../shared/instant';
 import type { RecordMeta } from '../shared/record';
 import { amountBounds, type Quantity, type Unit } from '../units/quantity';
+import { asDayMeal, placedMealKey, type ArrangedMeal, type Placement } from './arrange';
 import { defaultLoggedValue } from '../units/stepper';
 
 /** The meal an entry belongs to. */
@@ -80,7 +81,9 @@ export type MealState =
   /** A non-optional meal left unmarked after the day ended, in a day with something logged: counts as 0 */
   | 'skippedAuto'
   /** An optional meal left unmarked (PLN-11) */
-  | 'notNeeded';
+  | 'notNeeded'
+  /** Every item of the meal was eaten with other meals that day, and nothing was logged in it (DL-113) */
+  | 'moved';
 
 const live = <T extends { readonly deletedAt?: Instant }>(records: readonly T[]): T[] =>
   records.filter((r) => !r.deletedAt);
@@ -123,9 +126,12 @@ export function optionEntries(entries: readonly DiaryEntry[], componentKey: stri
     .sort((a, b) => (isPlanRef(a.plan) ? a.plan.partIndex : 0) - (isPlanRef(b.plan) ? b.plan.partIndex : 0));
 }
 
-/** The live entries of a meal: planned items and an "eaten out" entry. */
-export function mealEntries(entries: readonly DiaryEntry[], mealKey: string): DiaryEntry[] {
-  return live(entries).filter((e) => e.plan?.mealKey === mealKey);
+/**
+ * The live entries of a meal: planned items and an "eaten out" entry. With the day's placement, an item moved to
+ * another meal counts there (DL-113).
+ */
+export function mealEntries(entries: readonly DiaryEntry[], mealKey: string, placement?: Placement): DiaryEntry[] {
+  return live(entries).filter((e) => (placement ? placedMealKey(e, placement) : e.plan?.mealKey) === mealKey);
 }
 
 /** An item is done when one of its options is logged, or something was eaten instead (CHK-4). */
@@ -135,14 +141,16 @@ const componentDone = (entries: readonly DiaryEntry[], component: Component) =>
 /**
  * A meal's state (CHK-7). `dayEnded`: the diary day is over; `dayHasEntries`: anything was logged that day.
  * A day with nothing logged is "no data", not a day of skipped meals, so its meals stay "not started".
+ * With items moved between meals (DL-113), `meal` is the meal as the day has it (asDayMeal) with the placement.
  */
 export function mealState(
   meal: Meal,
   entries: readonly DiaryEntry[],
   skipped: boolean,
   day: { readonly ended: boolean; readonly hasEntries: boolean },
+  placement?: Placement,
 ): MealState {
-  const mine = mealEntries(entries, meal.key);
+  const mine = mealEntries(entries, meal.key, placement);
   if (mine.some((e) => e.kind === 'eatenOut')) return 'eatenOut';
   if (skipped) return 'skipped';
   const done = meal.components.filter((c) => componentDone(mine, c)).length;
@@ -150,6 +158,22 @@ export function mealState(
   if (!day.ended) return 'notStarted';
   if (meal.optional) return 'notNeeded';
   return day.hasEntries ? 'skippedAuto' : 'notStarted';
+}
+
+/**
+ * A meal's state on a day with items moved between meals (DL-113): counted over its items where the day has them.
+ * A meal whose items all went to other meals is "moved", not "not started" or "skipped".
+ */
+export function dayMealState(
+  a: ArrangedMeal,
+  entries: readonly DiaryEntry[],
+  skipped: boolean,
+  day: { readonly ended: boolean; readonly hasEntries: boolean },
+  placement: Placement,
+): MealState {
+  const state = mealState(asDayMeal(a), entries, skipped, day, placement);
+  const emptied = a.items.length === 0 && a.meal.components.length > 0;
+  return emptied && (state === 'notStarted' || state === 'skippedAuto' || state === 'notNeeded') ? 'moved' : state;
 }
 
 /** How many options of an item the plan allows on one day: chooseOne 1, chooseN n, free all. */

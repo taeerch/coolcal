@@ -33,7 +33,7 @@ function renderAt(path: string, locale: 'he' | 'en' = 'he') {
     plans: { pendingEdit: async () => null },
     body: { overview: async () => ({ due: [], series: [], measurements: [], units: 'metric' }) },
     foods: { list: async () => [] },
-    workout: { day: async () => false },
+    workout: { day: async () => null },
     coffee: { day: async () => ({ day, cups: [], kcal: {}, types: [], countsAsWater: false }) },
     water: { day: async () => ({ day, drinks: [], totalMl: 0, glassMl: 250, targetMl: null }) },
   } as unknown as AppServices;

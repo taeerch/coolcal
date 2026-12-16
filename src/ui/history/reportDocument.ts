@@ -54,6 +54,7 @@ const MEAL_ORDER = [
   'skipped',
   'skippedAuto',
   'eatenOut',
+  'moved',
 ] as const satisfies readonly MealState[];
 const KINDS: readonly MeasurementKind[] = ['weight', 'waist', 'bodyFatPct', 'muscleMass'];
 
@@ -112,7 +113,11 @@ export function reportBlocks(c: ReportContent, f: ReportFormat): Block[] {
     );
     if (meals.length > 0) blocks.push({ kind: 'text', text: t('history.meals', { list: meals.join(' · ') }) });
   }
-  blocks.push({ kind: 'text', text: t('history.workouts', { n: period.workouts, of: period.days }) });
+  const ab =
+    period.workoutsA + period.workoutsB > 0
+      ? ` (${t('history.workoutsAB', { a: period.workoutsA, b: period.workoutsB })})`
+      : '';
+  blocks.push({ kind: 'text', text: t('history.workouts', { n: period.workouts, of: period.days }) + ab });
 
   // BOD-6: the measurements of these dates, each device its own series (BOD-7).
   if (c.options.measurements) {
@@ -213,7 +218,12 @@ function dayBlocks(day: ReportDay, c: ReportContent, f: ReportFormat): Block[] {
   }
   if (c.options.water && waterMl > 0)
     out.push({ kind: 'text', text: t('report.waterDrunk', { total: num(waterMl / 1000, 2) }), small: true });
-  if (summary.workout) out.push({ kind: 'text', text: t('report.workout'), small: true });
+  if (summary.workout)
+    out.push({
+      kind: 'text',
+      text: summary.workout === 'workout' ? t('report.workout') : t('workout.kind', { kind: summary.workout }),
+      small: true,
+    });
   return out;
 }
 

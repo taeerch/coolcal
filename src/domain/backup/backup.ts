@@ -12,6 +12,7 @@ import { diaryEntrySchema, mealStatusSchema } from '../diary/schema';
 import { foodSchema, nutritionProfileSchema } from '../food/schema';
 import { planActivationSchema, planSchema, planVersionSchema, quantitySchema } from '../plan/schema';
 import { MAX_ADDITIONS, MAX_COFFEE_TYPES, MAX_NAME, SIZE_ML } from '../coffee/coffee';
+import { MAX_MOVES } from '../diary/arrange';
 
 /** Every store and its primary key (DATA_MODEL §5). The Dexie schema must match this list (tested). */
 export const STORES = {
@@ -84,6 +85,8 @@ const day = z.string().refine(isDiaryDay, 'not a diary day');
 const finite = z.number().finite();
 const meta = { id, userId: id, createdAt: instant, updatedAt: instant, deletedAt: instant.optional() };
 const coffeeAddition = z.strictObject({ foodId: id, quantity: quantitySchema });
+const planKey = z.string().min(1).max(100);
+const itemMove = z.strictObject({ componentKey: planKey, fromMealKey: planKey, toMealKey: planKey });
 
 /** Records that exist today get a strict schema; extra fields are refused (T7). */
 const RECORD_SCHEMAS: Partial<Record<StoreName, z.ZodType>> = {
@@ -143,7 +146,8 @@ const RECORD_SCHEMAS: Partial<Record<StoreName, z.ZodType>> = {
     additions: z.array(coffeeAddition).max(MAX_ADDITIONS),
     diaryEntryId: id.optional(),
   }),
-  workoutDays: z.strictObject({ ...meta, diaryDay: day, value: z.literal('workout') }),
+  workoutDays: z.strictObject({ ...meta, diaryDay: day, value: z.enum(['A', 'B', 'workout']) }),
+  dayRecords: z.strictObject({ ...meta, diaryDay: day, moves: z.array(itemMove).max(MAX_MOVES) }),
   meta: z.strictObject({ key: z.enum(['userId']), value: z.string().max(200) }),
   plans: planSchema,
   planVersions: planVersionSchema,

@@ -7,6 +7,7 @@
   --line: #e1e5e1;
   --accent: #0f5f59;
   --danger: #a1361b;
+  --workout: #9a4a17;
   font-family: -apple-system, system-ui, 'Segoe UI', Arial, sans-serif;
   color: var(--ink);
   background: var(--ground);
@@ -654,6 +655,92 @@ details > summary {
 .item-label {
   font-weight: 600;
 }
+/* ---- Moving an item to another meal of the day (DL-113) ---- */
+.movable {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  border-block-start: 1px dashed #c9d0cb;
+}
+/* The line between items runs above the handle and a "moved from" note too. */
+.movable .check-item {
+  border-block-start: 0;
+}
+.movable-body {
+  flex: 1;
+  min-inline-size: 0;
+}
+.move-handle {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 32px;
+  min-block-size: 44px;
+  margin-block-start: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #8a958f;
+  fill: currentColor;
+  cursor: grab;
+  /* The handle drags, the rest of the page scrolls as usual. */
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.move-handle[aria-expanded='true'] {
+  color: var(--accent);
+}
+.movable.lifted {
+  opacity: 0.45;
+}
+.dragging-item,
+.dragging-item * {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: grabbing;
+}
+.meal-card.drop-target {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgb(15 95 89 / 0.25);
+}
+.drag-ghost {
+  position: fixed;
+  inset-block-start: 0;
+  /* Moved by the finger's screen position (translate), which counts from the left in both directions. */
+  left: 0;
+  z-index: 50;
+  pointer-events: none;
+  max-inline-size: 70vw;
+  margin-block-start: -22px;
+  margin-inline-start: 0;
+  padding-block: 6px;
+  padding-inline: 12px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
+}
+.moved-from {
+  margin-block: 2px 0;
+}
+.move-menu {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-block: 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--ground);
+}
 .or-line {
   padding-inline-start: 42px;
   color: var(--muted);
@@ -964,6 +1051,37 @@ details > summary {
   font-weight: 600;
 }
 /* ---- Calories and macros on Today (DSH-1…DSH-5, DL-93) ---- */
+/* Each nutrient its own colour (owner, DL-115): the dot, the number and the bar. All pass 4.5:1 on white. */
+.macro-row {
+  --c: var(--accent);
+}
+.macro-row[data-nutrient='energyKcal'] {
+  --c: #c2410c;
+}
+.macro-row[data-nutrient='protein'] {
+  --c: #be185d;
+}
+.macro-row[data-nutrient='carbohydrate'] {
+  --c: #0369a1;
+}
+.macro-row[data-nutrient='fat'] {
+  --c: #a16207;
+}
+.macro-row[data-nutrient='fiber'] {
+  --c: #15803d;
+}
+.macro-swatch {
+  display: inline-block;
+  inline-size: 10px;
+  block-size: 10px;
+  border-radius: 50%;
+  background: var(--c);
+  margin-inline-end: 6px;
+}
+.macro-value {
+  color: var(--c);
+  font-weight: 600;
+}
 .macro-row {
   display: flex;
   flex-direction: column;
@@ -989,18 +1107,18 @@ details > summary {
 .macro-bar .band {
   position: absolute;
   inset-block: 0;
-  background: #c7dcd2;
+  background: color-mix(in srgb, var(--c) 22%, white);
 }
 .macro-bar .fill {
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
   border-radius: 5px;
-  background: var(--accent);
-  opacity: 0.85;
+  background: var(--c);
 }
+/* Over the target: red with stripes, so it is not taken for a nutrient's colour. */
 .macro-row.above .macro-bar .fill {
-  background: var(--danger);
+  background: repeating-linear-gradient(135deg, var(--danger) 0 6px, #c9573a 6px 12px);
 }
 .macro-bar .mark {
   position: absolute;
@@ -1103,7 +1221,7 @@ details > summary {
   inline-size: 7px;
   block-size: 7px;
   border-radius: 50%;
-  background: #b0571e;
+  background: var(--workout);
 }
 .day-cell .workout-dot {
   position: absolute;
@@ -1246,6 +1364,40 @@ details > summary {
 }
 
 /* Coffee (COF-1, DL-111). */
+/* ---- Workout A / B on Today (WRK-2, DL-114) ---- */
+.workout-card h2 {
+  margin-block: 0 8px;
+  font-size: 1.05rem;
+}
+.workout-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.workout-button {
+  min-block-size: 44px;
+  border: 2px solid var(--workout);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--workout);
+  font: inherit;
+  font-weight: 600;
+}
+.workout-button.on {
+  background: var(--workout);
+  color: #fff;
+}
+.workout-letter {
+  color: var(--workout);
+  font-weight: 700;
+  font-size: 0.7rem;
+}
+.day-cell .workout-letter {
+  position: absolute;
+  inset-block-end: 1px;
+  line-height: 1;
+}
+
 .coffee-buttons {
   display: flex;
   flex-wrap: wrap;

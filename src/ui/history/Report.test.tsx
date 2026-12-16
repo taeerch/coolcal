@@ -115,10 +115,10 @@ async function renderReport(path = '/report?from=2027-01-03&to=2027-01-05', meas
     unit: { kind: 'g' },
   });
   await water.add(1500, monday);
-  // A workout on Monday and on Tuesday, a day with no food logged (DL-108).
+  // Workout A on Monday and B on Tuesday, a day with no food logged (DL-108, DL-114).
   const workout = workoutUseCases({ uow, clock, ids, bus });
-  await workout.set(monday, true);
-  await workout.set('2027-01-05' as DiaryDay, true);
+  await workout.set(monday, 'A');
+  await workout.set('2027-01-05' as DiaryDay, 'B');
   const body = bodyUseCases({ uow, clock, ids, bus });
   if (measured) {
     // One weighing before the range (left out), two in it and a waist; the seca weighs on its own (BOD-7).
@@ -182,7 +182,7 @@ describe('the dietitian report (DAT-7, DAT-3, US-14, DL-110)', () => {
       'יעדים: קלוריות: יעד 1,800 קלוריות',
     ]);
     expect(doc).toContain('ימים עם רישום: 2 מתוך 3. הממוצעים הם רק על ימים עם רישום.');
-    expect(doc).toContain('אימונים: 2 מתוך 3 ימים');
+    expect(doc).toContain('אימונים: 2 מתוך 3 ימים (אימון A: 1 · אימון B: 1)');
     expect(doc.filter((l) => l.startsWith('## '))).toEqual([
       '## יום ראשון, 3.1.2027',
       '## יום שני, 4.1.2027',
@@ -199,14 +199,13 @@ describe('the dietitian report (DAT-7, DAT-3, US-14, DL-110)', () => {
       '# מחוץ לארוחות',
       'חטיף בדיקה | 100 גרם | 200 | 5 גרם',
       'מים: 1.5 ליטר',
-      'היה אימון',
+      'אימון A',
     ]);
     expect(doc.slice(doc.indexOf('## יום שלישי, 5.1.2027'))).toEqual([
       '## יום שלישי, 5.1.2027',
       'אין נתונים',
-      'היה אימון',
+      'אימון B',
     ]);
-    expect(doc.filter((l) => l === 'היה אימון')).toHaveLength(2);
 
     // Without the food in each meal: the meals' states only. Without water: no water line. A change asks for a new PDF.
     fireEvent.click(screen.getByLabelText('פירוט האוכל בכל ארוחה'));
@@ -217,7 +216,7 @@ describe('the dietitian report (DAT-7, DAT-3, US-14, DL-110)', () => {
       '## יום שני, 4.1.2027',
       'קלוריות 1,118 קלוריות · חלבון 107 גרם · פחמימה 0 גרם · שומן 61 גרם',
       'ארוחת בוקר: הושלם · ארוחת צהריים: דילגתי',
-      'היה אימון',
+      'אימון A',
     ]);
   });
 
@@ -244,8 +243,8 @@ describe('the dietitian report (DAT-7, DAT-3, US-14, DL-110)', () => {
     );
     expect(saved[0].text).toContain('"2027-01-04","","","סה""כ ליום","","","","1118","107","0","61","","1.5"');
     expect(saved[0].text).not.toContain('2026-12');
-    expect(saved[0].text).toContain('"2027-01-04","","","אימון"');
-    expect(saved[0].text).toContain('"2027-01-05","","","אימון"');
+    expect(saved[0].text).toContain('"2027-01-04","","","אימון A"');
+    expect(saved[0].text).toContain('"2027-01-05","","","אימון B"');
     expect(saved[0].text).not.toContain('"2027-01-03","","","אימון"');
   });
 

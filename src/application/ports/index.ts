@@ -7,6 +7,7 @@ import type { GoalChange, Settings, UserProfile } from '../../domain/profile/pro
 import type { Measurement } from '../../domain/body/measurement';
 import type { Plan, PlanActivation, PlanVersion } from '../../domain/plan/plan';
 import type { DiaryEntry, MealStatus } from '../../domain/diary/diary';
+import type { DayRecord } from '../../domain/diary/arrange';
 import type { Food, NutritionProfile } from '../../domain/food/food';
 import type { ReferenceSet } from '../../domain/food/reference';
 import type { WaterEntry } from '../../domain/water/water';
@@ -126,6 +127,12 @@ export interface WorkoutRepository {
   put(day: WorkoutDay): Promise<void>;
 }
 
+/** What is kept about a diary day, one record per day (DL-113: items moved between meals). */
+export interface DayRecordRepository {
+  get(day: DiaryDay): Promise<DayRecord | undefined>;
+  put(record: DayRecord): Promise<void>;
+}
+
 export interface Repositories {
   readonly profile: ProfileRepository;
   readonly settings: SettingsRepository;
@@ -139,6 +146,7 @@ export interface Repositories {
   readonly water: WaterRepository;
   readonly workouts: WorkoutRepository;
   readonly coffee: CoffeeRepository;
+  readonly days: DayRecordRepository;
 }
 
 /**

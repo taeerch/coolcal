@@ -32,7 +32,7 @@ Changes from the suggested order, with reasons:
 8. Diary history + daily, weekly and monthly summaries + **share-with-dietitian report (PDF/CSV)**
 9. Body measurements (weekly home scale, bi-weekly seca + waist, per-device trends) + export
 10. ~~Water &~~ coffee. **Water moved up (owner, 2026-12-15, DL-89): built right after the food database, before the rest of step 7.** Coffee done 2026-12-16 (DL-111).
-11. Workout A/B adherence. **A first, simpler form built with step 9 (owner, DL-108): one "there was a workout" checkbox a day, counted in History and the report.**
+11. Workout A/B adherence. **A first, simpler form built with step 9 (owner, DL-108): one "there was a workout" checkbox a day, counted in History and the report.** Then "workout A" / "workout B" buttons, counted apart (owner, DL-114, 2026-12-16).
 12. Polish and accessibility pass
 
 *Measurements moved up (was 10th) because the owner wants bi-weekly tracking from the start, and a measurement history can't be recreated after the fact.*

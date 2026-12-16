@@ -122,6 +122,9 @@
 | [DL-110](#dl-110) | The report's PDF is drawn on the device and shared as a file, not printed; the report is not shown in full on the screen | Product / platform | Decided; iPhone check pending |
 | [DL-111](#dl-111) | Coffee: types she sets up, one tap a cup, and what goes in it counted as one linked entry | Product | Decided |
 | [DL-112](#dl-112) | Lists that open show about three rows and scroll in a small window | UX | Decided |
+| [DL-113](#dl-113) | An item eaten with another meal: moved for the day by dragging its handle or from a list, never in the plan | Product / UX | Decided |
+| [DL-114](#dl-114) | Workout A and workout B instead of one "there was a workout" checkbox | Product | Decided |
+| [DL-115](#dl-115) | Each nutrient its own colour in the calories and macros card | UX | Decided |
 
 ---
 
@@ -1237,3 +1240,34 @@
 - **Trade-off:** a scroll inside a scroll is less obvious than a long list; the peeking row and border are the hint. Lists that are part of the page itself (a meal's items, the settings) are not boxed.
 - **In one sentence:** "A list that opens shows about three rows and scrolls inside its own small window."
 - **Status:** decided and built (2026-12-16), owner request. **Links:** DL-94, DL-100.
+
+## DL-113 An item eaten with another meal: moved for the day by dragging its handle or from a list, never in the plan
+- **Problem:** the owner sometimes combines meals ("I ate lunch's rice with dinner"). She asked to pull an item from one meal to another with her finger. Open choices: whether the move changes the plan or only the day; how a drag works on an iPhone screen that also scrolls; how a moved item is logged and counted; and how to do it without a drag (VoiceOver, NFR-9).
+- **Options:** (a) change the plan (a new version with the item in the other meal); (b) a move for that day only; for the drag, (c) a long press anywhere on the row, or (d) a small handle on each item that drags at once and does not scroll the page; for the entries, (e) re-key them to the other meal, or (f) keep them pointing at the item's place in the plan and record the move beside them.
+- **Decision:** (b), (d) and (f).
+  - Each item on Today has a handle (six dots) at its end. Dragging it lifts the item; the meal under the finger is outlined; letting go there moves the item. Near the top or bottom of the screen the page scrolls by itself, so a far meal can be reached. A tap on the handle opens the day's other meals as buttons ("eat with:"), the way for VoiceOver and the keyboard; a moved item says "moved from …" and its list has "back to …".
+  - The day's moves are kept in the day's record (`DayRecord.moves`, the store that was declared and unused). An entry keeps the item's own meal and keys, so logging, alternatives, the product chosen last (CHK-13) and the plan's history work as before; the day only shows and counts the item in the meal it was moved to.
+  - Meal states count items where the day has them: a meal is complete when its remaining items are logged; skip and "eaten out" look at what is in the meal on the day. A meal whose items all went elsewhere is "eaten with another meal", not "not started" or "skipped", and counts as done in "x of y meals". History and the report list a moved item under the meal it was eaten with.
+  - A move that no longer fits (the plan of that day changed and the meal or item is gone) is ignored.
+- **Why:** combining meals is a choice of the day, not a new menu; changing the plan would make a new version for every such day. A handle drags without fighting the page's scrolling and without the iPhone's long-press menu; the list does the same without dragging. Keeping entries on their own keys means nothing else in the app had to change.
+- **Trade-off:** a handle on every item adds a column to each row. A meal "by portion, no calorie counting" (DL-96) still decides by the item's own meal whether it is counted: an item moved out of it is still not counted, and an item moved into it still is. Moves are not carried to the next day.
+- **In one sentence:** "An item can be dragged, or sent from a list, to another meal of the same day; only that day changes, and the item counts where it was eaten."
+- **Status:** decided and built (2026-12-16), owner request; drag checked with touch in the browser, iPhone check pending. **Links:** CHK-17, CHK-7, CHK-13, NFR-9, DL-31, DL-96.
+
+## DL-114 Workout A and workout B instead of one "there was a workout" checkbox
+- **Problem:** the owner: instead of "there was a workout", two buttons, workout A and workout B; one of them or neither is marked as the day's workout. Days were already ticked with the single checkbox (DL-108).
+- **Options:** (a) keep the checkbox and add A/B beside it; (b) two buttons, a tap on the marked one clears it; and for the days ticked before: (c) turn them into A, (d) keep them as "a workout" (neither A nor B), still counted.
+- **Decision:** (b) and (d). Today shows "workout A" and "workout B"; the marked one is filled with ✓; tapping the other switches, tapping the marked one clears it. History counts workouts and A and B apart ("workouts: 3 of 7 days (workout A: 2 · workout B: 1)"), the calendar shows the letter on the day, and the report and CSV say "workout A" or "workout B". A day ticked before stays "a workout" until A or B is chosen. The workouts are named "A" and "B" with no description; naming them (WRK-1) and rest days wait.
+- **Why:** it is what she asked for, with one tap a day; nothing ticked before is lost or guessed.
+- **Trade-off:** A/B alternation (WRK-3) is shown only as the two counts, not as a check that A and B take turns.
+- **In one sentence:** "The day's workout is A or B, one tap, and History and the report count each."
+- **Status:** decided and built (2026-12-16), owner request. **Links:** WRK-1, WRK-2, WRK-3, DL-108.
+
+## DL-115 Each nutrient its own colour in the calories and macros card
+- **Problem:** the owner asked for some colour in the macros card, which was one green for every nutrient.
+- **Options:** (a) one colour per nutrient for the dot, the number and the bar; (b) colour by status only (on target, over); (c) both.
+- **Decision:** (c), kept simple: calories orange, protein pink, carbohydrate blue, fat mustard, fibre green, each for a dot before the name, the number eaten and the bar (the target range a pale tint of the same colour). Over a target the bar is red with diagonal stripes and the line under it red, so "over" is not taken for a nutrient's colour.
+- **Why:** colours tell the rows apart at a glance; the stripes keep "over" readable for colour-blind eyes too.
+- **Trade-off:** all five colours pass 4.5:1 on white for the numbers, so they are darker than the bright colours of some apps.
+- **In one sentence:** "Each nutrient has its own colour, and going over a target is red with stripes."
+- **Status:** decided and built (2026-12-16), owner request. **Links:** DSH-2, NFR-9, DL-93.

@@ -4,6 +4,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { WaterEntry } from '../../domain/water/water';
 import type { WorkoutDay } from '../../domain/workout/workout';
+import type { DayRecord } from '../../domain/diary/arrange';
 import type { CoffeeEntry } from '../../domain/coffee/coffee';
 import type { Measurement } from '../../domain/body/measurement';
 import type { DataStore, UnitOfWork } from '../../application/ports';
@@ -278,7 +279,7 @@ describe.each(adapters)('UnitOfWork contract: %s', (_name, make) => {
   it('workouts: one record per day, by day, a soft delete kept (WRK-2, DL-108)', async () => {
     const uow = make();
     const day = (d: string) => d as WorkoutDay['diaryDay'];
-    const record = (n: number, d: string): WorkoutDay => ({ ...meta(n), diaryDay: day(d), value: 'workout' });
+    const record = (n: number, d: string): WorkoutDay => ({ ...meta(n), diaryDay: day(d), value: 'A' });
     await uow.write(async (r) => {
       await r.workouts.put(record(95, '2027-01-05'));
       await r.workouts.put(record(96, '2027-01-06'));
@@ -287,6 +288,20 @@ describe.each(adapters)('UnitOfWork contract: %s', (_name, make) => {
     expect(await uow.read((r) => r.workouts.get(day('2027-01-05')))).toMatchObject({ id: id(95), deletedAt: at });
     expect((await uow.read((r) => r.workouts.get(day('2027-01-06'))))?.id).toBe(id(96));
     expect(await uow.read((r) => r.workouts.get(day('2027-01-07')))).toBeUndefined();
+  });
+
+  it('day records: one per day, by day, replaced on put (DL-113)', async () => {
+    const uow = make();
+    const day = (d: string) => d as DayRecord['diaryDay'];
+    const move = { componentKey: 'c1', fromMealKey: 'm1', toMealKey: 'm2' };
+    await uow.write(async (r) => {
+      await r.days.put({ ...meta(91), diaryDay: day('2027-01-05'), moves: [move] });
+      await r.days.put({ ...meta(91), diaryDay: day('2027-01-05'), moves: [] });
+      await r.days.put({ ...meta(92), diaryDay: day('2027-01-06'), moves: [move] });
+    });
+    expect((await uow.read((r) => r.days.get(day('2027-01-05'))))?.moves).toEqual([]);
+    expect((await uow.read((r) => r.days.get(day('2027-01-06'))))?.moves).toEqual([move]);
+    expect(await uow.read((r) => r.days.get(day('2027-01-07')))).toBeUndefined();
   });
 
   it('foods: a food and its profile versions (NUT-7, NUT-10)', async () => {

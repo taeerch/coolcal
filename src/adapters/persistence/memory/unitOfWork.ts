@@ -9,6 +9,7 @@ import type { Measurement } from '../../../domain/body/measurement';
 import type { Plan, PlanActivation, PlanVersion } from '../../../domain/plan/plan';
 import type { StoredFile } from '../../../domain/import/storedFile';
 import type { DiaryEntry, MealStatus } from '../../../domain/diary/diary';
+import type { DayRecord } from '../../../domain/diary/arrange';
 import type { WaterEntry } from '../../../domain/water/water';
 import type { WorkoutDay } from '../../../domain/workout/workout';
 import type { CoffeeEntry } from '../../../domain/coffee/coffee';
@@ -121,6 +122,10 @@ export function memoryStorage(): MemoryStorage {
         listDay: async (day) => all<CoffeeEntry>('coffeeEntries').filter((e) => e.diaryDay === day),
         get: async (id) => all<CoffeeEntry>('coffeeEntries').find((e) => e.id === id),
         put: async (e) => put('coffeeEntries', e),
+      },
+      days: {
+        get: async (day) => copy(s.dayRecords.get(day) as DayRecord | undefined),
+        put: async (d) => put('dayRecords', d),
       },
     };
   };

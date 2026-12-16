@@ -276,6 +276,46 @@ describe('diary use cases', () => {
     expect(await diary.toggleSkip(day, 'lunch')).toEqual({ ok: false, error: 'mealHasEntries' });
   });
 
+  it('DL-113: an item eaten with another meal counts there for the day; the plan and the entry keep their place', async () => {
+    const { diary, bus } = await setup();
+    const announced = vi.fn();
+    bus.subscribe(['diary'], announced);
+    const spread = { fromMealKey: 'breakfast', componentKey: 'spread' };
+    expect(await diary.moveItem(day, spread, 'lunch')).toEqual({ ok: true, value: undefined });
+    expect(announced).toHaveBeenCalledTimes(1);
+    expect((await diary.day(day)).moves).toEqual([{ ...spread, toMealKey: 'lunch' }]);
+    expect((await diary.day('2027-01-04' as DiaryDay)).moves).toEqual([]);
+    await diary.toggleOption(day, opt('breakfast', 'spread', 'combo'));
+    const view = await diary.day(day);
+    expect(view.entries.every((e) => e.plan?.mealKey === 'breakfast')).toBe(true);
+    // The spread is lunch's now: lunch cannot be skipped, breakfast (nothing of its own logged) can.
+    expect(await diary.toggleSkip(day, 'lunch')).toEqual({ ok: false, error: 'mealHasEntries' });
+    expect(await diary.toggleSkip(day, 'breakfast')).toEqual({ ok: true, value: undefined });
+    await diary.toggleSkip(day, 'breakfast');
+    const states = async () => (await diary.period(day, day)).days[0]?.meals.map((m) => m.state);
+    expect(await states()).toEqual(['notStarted', 'partial']);
+    // Back to breakfast: the move is gone.
+    await diary.moveItem(day, spread, 'breakfast');
+    expect((await diary.day(day)).moves).toEqual([]);
+    expect(await states()).toEqual(['partial', 'notStarted']);
+  });
+
+  it('DL-113: a move must name an item of its meal and a meal of the day, on a day that has come', async () => {
+    const { diary } = await setup();
+    expect(await diary.moveItem(day, { fromMealKey: 'breakfast', componentKey: 'grain' }, 'lunch')).toEqual({
+      ok: false,
+      error: 'notInPlan',
+    });
+    expect(await diary.moveItem(day, { fromMealKey: 'breakfast', componentKey: 'spread' }, 'supper')).toEqual({
+      ok: false,
+      error: 'notInPlan',
+    });
+    expect(
+      await diary.moveItem('2027-01-06' as DiaryDay, { fromMealKey: 'breakfast', componentKey: 'spread' }, 'lunch'),
+    ).toEqual({ ok: false, error: 'future' });
+    expect((await diary.day(day)).moves).toEqual([]);
+  });
+
   it('CHK-14: "eaten out" replaces the meal’s items, and can be unticked', async () => {
     const { diary } = await setup();
     await diary.toggleSkip(day, 'lunch');

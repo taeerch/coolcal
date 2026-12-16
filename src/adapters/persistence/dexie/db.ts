@@ -12,6 +12,7 @@ import type { Measurement } from '../../../domain/body/measurement';
 import type { Plan, PlanActivation, PlanVersion } from '../../../domain/plan/plan';
 import type { StoredFile } from '../../../domain/import/storedFile';
 import type { DiaryEntry, MealStatus } from '../../../domain/diary/diary';
+import type { DayRecord } from '../../../domain/diary/arrange';
 import type { Food, NutritionProfile } from '../../../domain/food/food';
 
 export interface MetaRow {
@@ -60,6 +61,7 @@ export class CoolcalDb extends Dexie {
   declare waterEntries: Table<WaterEntry, string>;
   declare workoutDays: Table<WorkoutDay, string>;
   declare coffeeEntries: Table<CoffeeEntry, string>;
+  declare dayRecords: Table<DayRecord, string>;
 
   constructor(name: string = DB_NAME) {
     super(name);

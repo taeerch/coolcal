@@ -73,9 +73,12 @@ function MacroRow(props: {
   const progress = targetProgress(props.target, eaten);
   const pct = (v: number) => `${Math.min(100, (v / (progress?.scale ?? 1)) * 100)}%`;
   return (
-    <div className={`macro-row ${progress?.status ?? ''}`}>
+    <div className={`macro-row ${progress?.status ?? ''}`} data-nutrient={nutrient}>
       <div className="macro-head">
-        <span className="macro-name">{t(`macros.${nutrient}`)}</span>
+        <span className="macro-name">
+          <span className="macro-swatch" aria-hidden="true" />
+          {t(`macros.${nutrient}`)}
+        </span>
         <span className="macro-value">{props.atLeast ? t('macros.atLeast', { v: amount }) : amount}</span>
       </div>
       {progress && props.target && (

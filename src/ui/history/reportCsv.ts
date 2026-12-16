@@ -114,9 +114,16 @@ export function reportCsv(
       ...(options.water ? [plain(d.waterMl / 1000, 2)] : []),
     ]);
   }
-  // Workout days (WRK-3, DL-108), food logged or not.
+  // Workout days (WRK-3, DL-108); A or B (DL-114), food logged or not.
   for (const d of days)
-    if (d.summary.workout) rows.push([d.summary.day, undefined, undefined, t('report.kind.workout')]);
+    if (d.summary.workout)
+      rows.push([
+        d.summary.day,
+        undefined,
+        undefined,
+        // "אימון A" without the marks t() puts around a value (DL-114)
+        d.summary.workout === 'workout' ? t('report.kind.workout') : `${t('report.kind.workout')} ${d.summary.workout}`,
+      ]);
   for (const m of options.measurements ?? []) {
     rows.push([m.day, undefined, undefined, t('report.kind.measurement'), m.what, m.value]);
   }

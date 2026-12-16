@@ -35,7 +35,14 @@ const dump: StoreDump = {
   // A store whose feature is not built yet: any record with its key
   workoutPrograms: [{ id: id(5), name: 'synthetic program', anything: { nested: true } }],
   waterEntries: [{ ...meta(6), diaryDay: '2027-01-05', at, ml: 250 }],
-  workoutDays: [{ ...meta(7), diaryDay: '2027-01-05', value: 'workout' }],
+  // A day ticked before A/B (DL-108) and a day of workout B (DL-114)
+  workoutDays: [
+    { ...meta(7), diaryDay: '2027-01-05', value: 'workout' },
+    { ...meta(40), diaryDay: '2027-01-06', value: 'B' },
+  ],
+  dayRecords: [
+    { ...meta(41), diaryDay: '2027-01-05', moves: [{ componentKey: 'c1', fromMealKey: 'm1', toMealKey: 'm2' }] },
+  ],
   coffeeEntries: [
     { ...meta(8), diaryDay: '2027-01-05', at, typeId: 'black', name: 'synthetic', sizeMl: 200, additions: [] },
   ],
@@ -109,7 +116,8 @@ describe('buildBackup (DAT-1)', () => {
     const doc = buildBackup(dump, at, '0.1.0');
     expect(Object.keys(doc.stores).sort()).toEqual([...BACKUP_STORE_NAMES].sort());
     expect(doc.stores.blobs).toBeUndefined();
-    expect(doc.stores.dayRecords).toEqual([]);
+    expect(doc.stores.dayRecords).toEqual(dump.dayRecords);
+    expect(buildBackup({}, at, '0.1.0').stores.dayRecords).toEqual([]);
     expect(doc).toMatchObject({
       format: 'coolcal-backup',
       formatVersion: FORMAT_VERSION,
@@ -140,7 +148,8 @@ describe('parseBackup (DAT-2, T7)', () => {
       workoutPrograms: 1,
       diaryEntries: 2,
       mealStatuses: 1,
-      dayRecords: 0,
+      dayRecords: 1,
+      workoutDays: 2,
     });
     expect(r.value.doc.stores.diaryEntries).toEqual(dump.diaryEntries);
   });
@@ -168,6 +177,9 @@ describe('parseBackup (DAT-2, T7)', () => {
     ['a drink of an impossible size (HYD-2)', (d: any) => (d.stores.waterEntries[0].ml = 99999)],
     ['a drink with a field it does not have', (d: any) => (d.stores.waterEntries[0].note = 'x')],
     ['a workout day of an unknown kind (DL-108)', (d: any) => (d.stores.workoutDays[0].value = 'yoga')],
+    ['a workout C (DL-114)', (d: any) => (d.stores.workoutDays[1].value = 'C')],
+    ['a moved item with no meal (DL-113)', (d: any) => (d.stores.dayRecords[0].moves[0].toMealKey = '')],
+    ['a day record with a field it does not have', (d: any) => (d.stores.dayRecords[0].note = 'x')],
     ['a cup of an impossible size (DL-111)', (d: any) => (d.stores.coffeeEntries[0].sizeMl = 5000)],
     [
       'a coffee type with no name (DL-111)',

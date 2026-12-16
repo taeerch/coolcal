@@ -158,7 +158,7 @@ type TargetSet = Partial<Record<'energyKcal' | 'protein' | 'carbohydrate' | 'fat
 |---|---|---|
 | `DiaryEntry` | `diaryDay`, `loggedAt: Instant`, `tzOffsetMin`, `kind: 'planned'\|'substitution'\|'unplanned'\|'eatenOut'`, `plan?: { versionId, templateKey, mealKey, componentKey?, optionKey?, partIndex? }` (all keys for `planned`; up to `componentKey` for a `substitution`; the meal only for `eatenOut` and a food added to a meal; absent for a snack, DL-90), `foodId?`, `profileId?` (absent for `eatenOut`), `estimate?: true` (nutrients entered by the user for an eaten-out meal, CHK-14), `foodName` (snapshot), `prescribed?: Quantity` (snapshot), `actual: { quantity: Quantity; grams?: number; ml?: number }`, `fraction?: number`, `nutrients: NutrientValues` (**snapshot for the amount eaten**), `linkedCoffeeId?`, `note?` | The snapshot is computed once and never recomputed (NFR-6). A composite option creates one entry per part (PLN-14). Edit = new snapshot for the new amount from the **same** profile version. Delete = soft delete; undo clears `deletedAt` (CHK-10). |
 | `MealStatus` | `diaryDay`, `planVersionId`, `mealKey`, `status: 'skipped'` | Only an **explicit** skip is stored. Everything else is **derived** (CHK-7): `not started` / `partial` / `complete` from planned entries; `eaten out` from an `eatenOut` entry; **`skipped (automatic)`** for a non-optional meal still unmarked after the day ended, in a day with at least one entry (counts as 0); `not needed` for an unmarked optional meal. A day with no entries at all is **no data**: not zero, excluded from averages. |
-| `DayRecord` | `diaryDay` (unique), `fullyLogged: boolean`, `note?` | CHK-9, CHK-12. |
+| `DayRecord` | `diaryDay` (unique), `moves: { componentKey, fromMealKey, toMealKey }[]` (DL-113); later `fullyLogged`, `note?` | CHK-17; CHK-9, CHK-12 later. Entries keep the item's own meal keys; the day shows and counts a moved item in the other meal. |
 
 ### 4.6 Body, water, coffee, workouts
 
@@ -168,7 +168,7 @@ type TargetSet = Partial<Record<'energyKcal' | 'protein' | 'carbohydrate' | 'fat
 | `WaterEntry` | `diaryDay`, `at`, `ml` | HYD-1…3. One record per tap or typed amount (1–3000 ml); edits in place, removal is a soft delete. "−" removes the last glass of the usual size, else the last drink (DL-89). |
 | `CoffeeEntry` | `diaryDay`, `at`, `typeId`, `name` and `sizeMl` (snapshots), `additions: { foodId, quantity }[]` (DL-111), `diaryEntryId?` | One linked `DiaryEntry` carries the nutrition. Deleting the coffee deletes the link in the same transaction (COF-2, US-9). |
 | `WorkoutProgram` | `workouts: [{ key: 'A'\|'B', name, description? }]`, `effectiveFrom` | WRK-1. |
-| `WorkoutDay` | `diaryDay` (unique), `value: 'A'\|'B'\|'rest'`, `extra?: { text, minutes? }`, `sessionId?` | No record = "no data" (WRK-2). `sessionId` leaves room for exercises/sets later (WRK-4). |
+| `WorkoutDay` | `diaryDay` (unique), `value: 'A'\|'B'\|'workout'` ('workout': ticked before A/B, DL-108, DL-114); later `'rest'`, `extra?: { text, minutes? }`, `sessionId?` | No record = "no data" (WRK-2). `sessionId` leaves room for exercises/sets later (WRK-4). |
 
 ### 4.7 Files and import
 

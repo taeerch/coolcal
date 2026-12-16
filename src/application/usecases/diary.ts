@@ -5,7 +5,8 @@
  * A food from the catalogue can be eaten instead of an item (CHK-4), added to a meal or eaten outside meals
  * (CHK-5, DL-90). Removing is a soft delete.
  */
-import { didWorkout } from '../../domain/workout/workout';
+import { workoutOf } from '../../domain/workout/workout';
+import { MAX_MOVES, placementOf, withMove, type ItemMove } from '../../domain/diary/arrange';
 import {
   asksProduct,
   chosenProduct,
@@ -55,6 +56,8 @@ export interface DayView {
   readonly skippedMeals: readonly string[];
   /** The option logged last for each item in the two weeks before `day`, by "mealKey/componentKey" (DL-91) */
   readonly lastChoices: ReadonlyMap<string, string>;
+  /** Items eaten with another meal that day (DL-113) */
+  readonly moves: readonly ItemMove[];
 }
 
 /** How far back Today looks for the option an item's picker starts at (DL-91). */
@@ -71,7 +74,7 @@ export interface OptionRef {
 }
 
 export type DiaryProblem =
-  'noPlan' | 'notInPlan' | 'future' | 'mealHasEntries' | 'noStepper' | 'noFood' | 'badAmount' | 'notFound';
+  'noPlan' | 'notInPlan' | 'future' | 'mealHasEntries' | 'noStepper' | 'noFood' | 'badAmount' | 'notFound' | 'tooMany';
 
 /** Where a food from the catalogue goes: instead of an item, into a meal, or outside meals (CHK-4, CHK-5). */
 export type FoodTarget =
@@ -93,6 +96,7 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
     const meals = plan?.template?.meals ?? [];
     const entries = await r.diary.listEntries(d);
     const skipped = (await r.diary.listMealStatuses(d)).filter((x) => !x.deletedAt).map((x) => x.mealKey);
+    const moves = await movesOf(r, d);
     const summary = summarizeDay({
       day: d,
       meals,
@@ -100,9 +104,21 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
       skippedMeals: skipped,
       ended: d < now,
       targets: plan?.version.targets ?? {},
-      workout: didWorkout(await r.workouts.get(d)),
+      workout: workoutOf(await r.workouts.get(d)),
+      moves,
     });
-    return { meals, entries, summary };
+    return { meals, entries, summary, moves };
+  }
+
+  /** The day's items moved between meals (DL-113). */
+  async function movesOf(r: Repositories, d: DiaryDay): Promise<readonly ItemMove[]> {
+    const record = await r.days.get(d);
+    return record && !record.deletedAt ? record.moves : [];
+  }
+
+  /** A meal's live entries on the day, its moved items counted where they were moved (DL-113). */
+  async function entriesOfMeal(r: Repositories, d: DiaryDay, meals: readonly Meal[], mealKey: string) {
+    return mealEntries(await r.diary.listEntries(d), mealKey, placementOf(meals, await movesOf(r, d)));
   }
 
   async function today(r: Repositories): Promise<DiaryDay> {
@@ -284,6 +300,7 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
           entries,
           skippedMeals,
           lastChoices: lastChoices(earlier),
+          moves: await movesOf(r, d),
         };
       });
     },
@@ -315,8 +332,8 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
         const now = await today(r);
         const days: ReportDay[] = [];
         for (const d of daysOf(from, to, now)) {
-          const { summary, meals, entries } = await dayRecords(r, d, now);
-          days.push(reportDay({ summary, meals, entries, waterMl: totalMl(await r.water.listDay(d)) }));
+          const { summary, meals, entries, moves } = await dayRecords(r, d, now);
+          days.push(reportDay({ summary, meals, entries, moves, waterMl: totalMl(await r.water.listDay(d)) }));
         }
         return { today: now, days };
       });
@@ -384,6 +401,37 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
       });
     },
 
+    /**
+     * Eats an item of one meal with another meal on the day (owner, DL-113), or back with its own. Only the day
+     * changes: the plan stays as it is, and what is logged for the item stays logged.
+     */
+    async moveItem(
+      day: DiaryDay,
+      item: { readonly fromMealKey: string; readonly componentKey: string },
+      toMealKey: string,
+    ): Promise<Result<void, DiaryProblem>> {
+      return write(async (r) => {
+        const found = await locate(r, day, item.fromMealKey);
+        if (!found.ok) return found;
+        const meals = found.value.plan.template?.meals ?? [];
+        if (!found.value.meal.components.some((c) => c.key === item.componentKey)) return err('notInPlan');
+        if (!meals.some((m) => m.key === toMealKey)) return err('notInPlan');
+        const record = await r.days.get(day);
+        const before = record && !record.deletedAt ? record.moves : [];
+        // Moves left from an earlier plan of the day are dropped when the day is arranged again.
+        const valid = before.filter((m) => placementOf(meals, [m]).size > 0);
+        const moves = withMove(valid, { ...item, toMealKey });
+        if (moves.length > MAX_MOVES) return err('tooMany');
+        const at = toInstant(clock.now());
+        await r.days.put(
+          record
+            ? { id: record.id, userId: record.userId, createdAt: record.createdAt, updatedAt: at, diaryDay: day, moves }
+            : { id: ids.next(), userId: await userId(r), createdAt: at, updatedAt: at, diaryDay: day, moves },
+        );
+        return ok(undefined);
+      });
+    },
+
     /** Marks a meal skipped, or unmarks it (CHK-6). Only a meal with nothing logged can be skipped. */
     async toggleSkip(day: DiaryDay, mealKey: string): Promise<Result<void, DiaryProblem>> {
       return write(async (r) => {
@@ -394,7 +442,8 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
           await clearSkip(r, day, mealKey);
           return ok(undefined);
         }
-        if (mealEntries(await r.diary.listEntries(day), mealKey).length > 0) return err('mealHasEntries');
+        const meals = found.value.plan.template?.meals ?? [];
+        if ((await entriesOfMeal(r, day, meals, mealKey)).length > 0) return err('mealHasEntries');
         const at = toInstant(clock.now());
         const status: MealStatus = {
           id: ids.next(),
@@ -416,7 +465,7 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
       return write(async (r) => {
         const found = await locate(r, day, mealKey);
         if (!found.ok) return found;
-        const mine = mealEntries(await r.diary.listEntries(day), mealKey);
+        const mine = await entriesOfMeal(r, day, found.value.plan.template?.meals ?? [], mealKey);
         const out = mine.filter((e) => e.kind === 'eatenOut');
         if (out.length > 0) {
           await remove(r, out);

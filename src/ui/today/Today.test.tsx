@@ -445,17 +445,55 @@ describe('coffee on Today (COF-1, COF-2, DL-111)', () => {
   });
 });
 
-describe('the workout checkbox on Today (WRK-2, DL-108)', () => {
-  it('ticks and unticks the day shown', async () => {
+describe('an item eaten with another meal (DL-113)', () => {
+  const bare = (s: string) => s.replace(/[\u2068\u2069]/g, '');
+  const handle = (where: HTMLElement) =>
+    within(where).getByRole('button', { name: (n) => bare(n).startsWith('העברת ירקות') });
+
+  it("the item's handle opens the day's other meals; the item moves there, says where from, and moves back", async () => {
+    const { diary } = await renderToday();
+    await screen.findByRole('region', { name: /^ארוחת בוקר/ });
+    fireEvent.click(handle(meal('ארוחת בוקר')));
+    const menu = within(meal('ארוחת בוקר')).getByRole('group', { name: (n) => bare(n).startsWith('העברת ירקות') });
+    expect(
+      within(menu)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['ארוחת צהריים', 'ביטול']);
+    fireEvent.click(within(menu).getByRole('button', { name: 'ארוחת צהריים' }));
+    await waitFor(() =>
+      expect(within(meal('ארוחת צהריים')).queryByText((t) => bare(t) === 'הועבר מארוחת בוקר')).toBeTruthy(),
+    );
+    expect(
+      within(meal('ארוחת בוקר')).queryByRole('button', { name: (n) => bare(n).startsWith('העברת ירקות') }),
+    ).toBeNull();
+    expect((await diary.day('2027-01-05' as DiaryDay)).moves).toEqual([
+      { componentKey: 'veg', fromMealKey: 'breakfast', toMealKey: 'lunch' },
+    ]);
+    fireEvent.click(handle(meal('ארוחת צהריים')));
+    fireEvent.click(within(meal('ארוחת צהריים')).getByRole('button', { name: (n) => bare(n) === 'החזרה לארוחת בוקר' }));
+    await waitFor(() => expect(handle(meal('ארוחת בוקר'))).toBeTruthy());
+    expect((await diary.day('2027-01-05' as DiaryDay)).moves).toEqual([]);
+  });
+});
+
+describe('workout A / B on Today (WRK-2, DL-114)', () => {
+  it('marks A or B for the day shown, the other replaces it, a second tap clears it', async () => {
     const { workout } = await renderToday(false);
-    const box = (await screen.findByRole('checkbox', { name: 'היה אימון ביום הזה' })) as HTMLInputElement;
-    expect(box.checked).toBe(false);
-    fireEvent.click(box);
-    await waitFor(() => expect(box.checked).toBe(true));
-    expect(await workout.day('2027-01-05' as DiaryDay)).toBe(true);
-    fireEvent.click(box);
-    await waitFor(() => expect(box.checked).toBe(false));
-    expect(await workout.day('2027-01-05' as DiaryDay)).toBe(false);
+    const named = (text: string) => (name: string) => name.replace(/[\u2068\u2069]/g, '') === text;
+    const a = await screen.findByRole('button', { name: named('אימון A') });
+    const b = screen.getByRole('button', { name: named('אימון B') });
+    expect([a.getAttribute('aria-pressed'), b.getAttribute('aria-pressed')]).toEqual(['false', 'false']);
+    fireEvent.click(a);
+    await waitFor(() => expect(a.getAttribute('aria-pressed')).toBe('true'));
+    expect(await workout.day('2027-01-05' as DiaryDay)).toBe('A');
+    fireEvent.click(b);
+    await waitFor(() => expect(b.getAttribute('aria-pressed')).toBe('true'));
+    expect(a.getAttribute('aria-pressed')).toBe('false');
+    expect(await workout.day('2027-01-05' as DiaryDay)).toBe('B');
+    fireEvent.click(b);
+    await waitFor(() => expect(b.getAttribute('aria-pressed')).toBe('false'));
+    expect(await workout.day('2027-01-05' as DiaryDay)).toBeNull();
   });
 });
 

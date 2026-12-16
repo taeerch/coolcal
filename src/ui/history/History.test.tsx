@@ -100,10 +100,10 @@ async function renderHistory() {
   await diary.toggleOption('2027-01-03' as DiaryDay, ref('m1'));
   await diary.toggleOption('2027-01-04' as DiaryDay, ref('m0'));
   await diary.toggleSkip('2027-01-04' as DiaryDay, 'm1');
-  // Workouts on Sunday and today, the day with no food yet (WRK-3, DL-108).
+  // Workout A on Sunday and B today, the day with no food yet (WRK-3, DL-108, DL-114).
   const workout = workoutUseCases({ uow, clock, ids, bus });
-  await workout.set('2027-01-03' as DiaryDay, true);
-  await workout.set('2027-01-05' as DiaryDay, true);
+  await workout.set('2027-01-03' as DiaryDay, 'A');
+  await workout.set('2027-01-05' as DiaryDay, 'B');
   const services = { bus, profile, plans, diary, foods } as unknown as AppServices;
   const location = memoryLocation({ path: '/history', record: true });
   render(
@@ -132,7 +132,7 @@ describe('History (DIA-1, DIA-3, DIA-4)', () => {
     expect(row('חלבון')).toBe('חלבוןממוצע ליום: 150 גרםביעד: 1 מתוך 2 ימים');
     expect(row('שומן')).toBe('שומןממוצע ליום: 75 גרם');
     expect(plain(within(summary).getByText(/^ארוחות:/))).toBe('ארוחות: הושלם ✓ 3 · דילגתי 1');
-    expect(plain(within(summary).getByText(/^אימונים:/))).toBe('אימונים: 2 מתוך 3 ימים');
+    expect(plain(within(summary).getByText(/^אימונים:/))).toBe('אימונים: 2 מתוך 3 ימים (אימון A: 1 · אימון B: 1)');
 
     // DL-109: the week as a calendar, no long list; a day up to today opens on Today's screen.
     const days = screen.getByRole('region', { name: 'ימים' });
@@ -140,11 +140,12 @@ describe('History (DIA-1, DIA-3, DIA-4)', () => {
       .getAllByRole('link')
       .filter((l) => l.getAttribute('href')?.startsWith('/day/'));
     expect(links.map((l) => l.getAttribute('href'))).toEqual(['/day/2027-01-03', '/day/2027-01-04', '/day/2027-01-05']);
-    expect(links.map((l) => plain(l).trim())).toEqual(['3', '4', '5']);
+    // The day's number, then the letter of its workout (DL-114).
+    expect(links.map((l) => plain(l).trim())).toEqual(['3A', '4', '5B']);
     expect(links.map((l) => l.getAttribute('aria-label')?.replace(/[\u2068\u2069]/g, ''))).toEqual([
-      'יום ראשון, 3.1: יש רישום, אימון',
+      'יום ראשון, 3.1: יש רישום, אימון A',
       'יום שני, 4.1: יש רישום',
-      'היום: אין נתונים, אימון',
+      'היום: אין נתונים, אימון B',
     ]);
     expect(days.querySelectorAll('.day-cell.future')).toHaveLength(4);
     expect(screen.getByRole('button', { name: 'שבוע הבא' })).toHaveProperty('disabled', true);
