@@ -20,7 +20,8 @@ import {
 import { itemKind, itemReference, type PortionValues } from '../../domain/food/alternative';
 import { foodName, nutrientsOf, type NutritionProfile } from '../../domain/food/food';
 import type { NutrientValues } from '../../domain/nutrition/nutrients';
-import type { Component, ComponentCategory, Meal, OptionPart, PlanOption } from '../../domain/plan/plan';
+import { matchKey } from '../../domain/plan/matches';
+import type { Component, ComponentCategory, Meal, OptionPart, PlanOption, PlanVersion } from '../../domain/plan/plan';
 import { quantityProblems, type Quantity } from '../../domain/units/quantity';
 import { addDays, diaryDayOf, type DiaryDay } from '../../domain/shared/diaryDay';
 import type { Id } from '../../domain/shared/id';
@@ -155,6 +156,30 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
   }
 
   /**
+   * Whether an entry logged a part with the same words as `part` (DL-98), looked up in the version it was logged
+   * under: the product used for "a portion of fish" in the previous plan is used in the new one too.
+   */
+  async function wordsOf(r: Repositories, recent: readonly DiaryEntry[], part: OptionPart) {
+    const words = matchKey(part.foodText);
+    const versions = new Map<Id, PlanVersion | undefined>();
+    const same = new Set<Id>();
+    for (const e of recent) {
+      const ref = e.plan;
+      if (e.kind !== 'planned' || !ref || !('optionKey' in ref)) continue;
+      if (!versions.has(ref.versionId)) versions.set(ref.versionId, await r.plans.getVersion(ref.versionId));
+      const option = versions
+        .get(ref.versionId)
+        ?.dayTemplates.find((t) => t.key === ref.templateKey)
+        ?.meals.find((m) => m.key === ref.mealKey)
+        ?.components.find((c) => c.key === ref.componentKey)
+        ?.options.find((o) => o.key === ref.optionKey);
+      const was = option?.parts[ref.partIndex];
+      if (was && words !== '' && matchKey(was.foodText) === words) same.add(e.id);
+    }
+    return (e: DiaryEntry) => same.has(e.id);
+  }
+
+  /**
    * New entries for every part of an option, at the plan's amount (or `value` for a single-part option). A part
    * that asks for a product (CHK-13) gets the product and amount it was logged with last, if any.
    */
@@ -170,7 +195,7 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
     // plan, not a swap (owner, DL-81); a swap is untick, then tick.
     for (const [partIndex, part] of option.parts.entries()) {
       const where = { mealKey: meal.key, componentKey: component.key, optionKey: option.key, partIndex };
-      const earlier = asks(part) ? lastProduct(recent, where, part) : undefined;
+      const earlier = asks(part) ? lastProduct(recent, where, part, await wordsOf(r, recent, part)) : undefined;
       // A product deleted since is not used again.
       const food = earlier?.foodId ? await r.foods.getFood(earlier.foodId) : undefined;
       const last = food && !food.deletedAt ? earlier : undefined;

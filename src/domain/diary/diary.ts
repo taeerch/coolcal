@@ -274,19 +274,26 @@ export function chosenProduct(entry: DiaryEntry, part: Pick<OptionPart, 'foodId'
 
 /**
  * The product and amount chosen last for one part of an option (CHK-13: one tap keeps the last amount used), from
- * live entries of earlier days or earlier the same day; the latest by day, then by time.
+ * live entries of earlier days or earlier the same day; the latest by day, then by time. `sameWords` lets an entry
+ * of an earlier plan count too.
  */
 export function lastProduct(
   entries: readonly DiaryEntry[],
   at: Pick<PlanRef, 'mealKey' | 'componentKey' | 'optionKey' | 'partIndex'>,
   part: Pick<OptionPart, 'foodId' | 'quantity'>,
+  /** Also an entry of another plan for a part with the same words (DL-98): keys differ between plans */
+  sameWords?: (entry: DiaryEntry) => boolean,
 ): DiaryEntry | undefined {
   let best: DiaryEntry | undefined;
   for (const e of live(entries)) {
-    if (e.kind !== 'planned' || !isPlanRef(e.plan)) continue;
+    if (e.kind !== 'planned' || !isPlanRef(e.plan) || !chosenProduct(e, part)) continue;
     const p = e.plan;
-    if (p.mealKey !== at.mealKey || p.componentKey !== at.componentKey) continue;
-    if (p.optionKey !== at.optionKey || p.partIndex !== at.partIndex || !chosenProduct(e, part)) continue;
+    const sameKeys =
+      p.mealKey === at.mealKey &&
+      p.componentKey === at.componentKey &&
+      p.optionKey === at.optionKey &&
+      p.partIndex === at.partIndex;
+    if (!sameKeys && !sameWords?.(e)) continue;
     if (!best || `${e.diaryDay}|${e.loggedAt}` > `${best.diaryDay}|${best.loggedAt}`) best = e;
   }
   return best;

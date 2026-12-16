@@ -24,6 +24,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 - PDF import: an alternative without an amount takes the nearest amount before it in the line, not the first one; it is still marked for checking. Found in the owner's first import of her real plan (IMP-4, DL-72).
 
 ### Added
+- **A new plan keeps what was added on Today** (owner, DL-98): an import takes the alternatives added to the same items and the "by portion" mark of the meal of the same name from the plan in force, and a "portion of" item starts from the product used for the same words before.
 - **Remembered food matches** (IMP-7, DL-97): an import links each food to the product it was linked to in an earlier plan with the same words, and the draft says how many foods are linked.
 - **Which product, and how much, for "a portion of" and "up to N kcal" items** (CHK-13, DL-95): the tap logs, then the question opens under the row; the amount starts within the cap, and more is said in red; the next tap uses what was saved.
 - **A meal eaten by portion** (owner, DL-96): marked in the meal editor, it asks for no products and is left out of the day's calories and macros.

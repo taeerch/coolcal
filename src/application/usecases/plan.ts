@@ -19,7 +19,7 @@ import {
 } from '../../domain/plan/plan';
 import { foodName } from '../../domain/food/food';
 import { addAlternative } from '../../domain/plan/edit';
-import { applyMatches, rememberedMatches } from '../../domain/plan/matches';
+import { applyMatches, carryOver, rememberedMatches } from '../../domain/plan/matches';
 import { diaryDayOf, type DiaryDay } from '../../domain/shared/diaryDay';
 import type { Id } from '../../domain/shared/id';
 import { toInstant } from '../../domain/shared/instant';
@@ -90,7 +90,10 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
     return value as Id;
   }
 
-  /** The foods linked before to the same words, in every plan kept, linked to the parts that have none (IMP-7). */
+  /**
+   * The foods linked before to the same words, in every plan kept, linked to the parts that have none (IMP-7); then
+   * the alternatives and "by portion" marks of the plan in force, carried to the same places (DL-98).
+   */
   async function withRememberedFoods(r: Repositories, templates: readonly DayTemplate[]): Promise<DayTemplate[]> {
     const versions: PlanVersion[] = [];
     for (const plan of await r.plans.listPlans()) versions.push(...(await r.plans.listVersions(plan.id)));
@@ -99,7 +102,10 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
       const food = await r.foods.getFood(foodId);
       if (food && !food.deletedAt) live.set(key, foodId);
     }
-    return applyMatches(templates, live).templates;
+    const linked = applyMatches(templates, live).templates;
+    // What the user added to the plan in force is carried to the same places (owner, DL-98).
+    const current = await planInForce(r, await today(r));
+    return current ? carryOver(linked, current.version.dayTemplates, () => ids.next()).templates : linked;
   }
 
   return {

@@ -472,6 +472,24 @@ describe('foods outside the plan (CHK-4, CHK-5, DL-90)', () => {
     expect(await diary.stepOption(day, chicken, 1)).toEqual({ ok: false, error: 'noStepper' });
   });
 
+  it('DL-98: in a new plan, the same words start from the product used in the previous one', async () => {
+    const { diary, plans, riceId } = await withRice();
+    const yesterday = '2027-01-04' as DiaryDay;
+    await diary.toggleOption(yesterday, opt('breakfast', 'bread', 'crackers'));
+    await diary.setProduct(yesterday, (await diary.day(yesterday)).entries[0]!.id, riceId, grams(100));
+    // A new plan from today: the same crackers, under other keys.
+    const renamed = JSON.parse(JSON.stringify(template).replace('"key":"crackers"', '"key":"crackers-2"'));
+    const next = await plans.createDraft({
+      name: 'Next',
+      source: { kind: 'manual' },
+      instructions: [],
+      dayTemplates: [renamed],
+    });
+    await plans.activate(next);
+    await diary.toggleOption(day, opt('breakfast', 'bread', 'crackers-2'));
+    expect((await diary.day(day)).entries[0]).toMatchObject({ foodId: riceId, actual: { quantity: grams(100) } });
+  });
+
   it('CHK-10: the amount can be changed later and the nutrients follow; planned entries are not changed here', async () => {
     const { diary, riceId } = await withRice();
     await diary.addFood(day, { kind: 'meal', mealKey: 'lunch' }, riceId, grams(100));

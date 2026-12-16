@@ -14,6 +14,7 @@ import { planUseCases } from '../../application/usecases/plan';
 import { profileUseCases } from '../../application/usecases/profile';
 import { foodUseCases } from '../../application/usecases/foods';
 import { syntheticJpeg, syntheticPdf } from '../../domain/import/syntheticPdf.fixture';
+import type { DiaryDay } from '../../domain/shared/diaryDay';
 import { formatUuidV7 } from '../../domain/shared/id';
 import { ServicesProvider, type AppServices } from '../app/services';
 import { I18nProvider } from '../i18n/I18nProvider';
@@ -297,12 +298,12 @@ describe('PDF import → the plan as a menu → plan in force', () => {
     expect(within(editor()).getByText(/לא ידוע כמה זה "⁨כוס⁩" במזון הזה/)).toBeTruthy();
   });
 
-  it('IMP-7, DL-97: a food linked in an earlier plan is linked again in the next import, and the draft says so', async () => {
+  it('IMP-7, DL-97, DL-98: an import links foods linked before and takes the plan’s alternatives; the draft says so', async () => {
     const { plans, foods } = await renderPlan([['ארוחת צהריים:', '1 כוס אורז']]);
     const rice = await foods.useReference('1');
     if (!rice.ok) throw new Error('no rice');
-    // An earlier plan whose rice the user linked.
-    await plans.createDraft({
+    // The plan in force: its rice linked, an alternative added on Today, the meal by portion.
+    const earlier = await plans.createDraft({
       name: 'earlier',
       source: { kind: 'import', ocrEngineVersion: 'fake' },
       instructions: [],
@@ -310,13 +311,14 @@ describe('PDF import → the plan as a menu → plan in force', () => {
         {
           key: 't',
           name: 't',
-          weekdays: [0],
+          weekdays: [0, 1, 2, 3, 4, 5, 6],
           meals: [
             {
               key: 'm',
-              name: 'm',
+              name: 'ארוחת צהריים',
               optional: false,
               allowEatenOut: false,
+              byPortion: true,
               components: [
                 {
                   key: 'c',
@@ -327,6 +329,12 @@ describe('PDF import → the plan as a menu → plan in force', () => {
                       parts: [{ foodText: 'אורז', foodId: rice.value.food.id, quantity: { kind: 'unquantified' } }],
                       constraints: [],
                     },
+                    {
+                      key: 'mine',
+                      parts: [{ foodText: 'פתיתים', quantity: { kind: 'unquantified' } }],
+                      constraints: [],
+                      addedOn: '2027-01-04' as DiaryDay,
+                    },
                   ],
                 },
               ],
@@ -335,9 +343,12 @@ describe('PDF import → the plan as a menu → plan in force', () => {
         },
       ],
     });
+    await plans.activate(earlier);
     await choose(syntheticPdf([syntheticJpeg(1)]));
     await screen.findByRole('heading', PLAN_H1);
     expect(screen.getByText(/^מזונות שמחוברים למוצר: ⁨1⁩/)).toBeTruthy();
+    expect(screen.getByText('חלופות שהוספת, שעברו מהתפריט הקודם לאותם פריטים: ⁨1⁩.')).toBeTruthy();
+    expect(screen.getByText('ארוחות לפי מנות, בלי ספירת קלוריות: ⁨1⁩ (כמו בתפריט הקודם).')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^1 כוס אורז/ }));
     expect(await screen.findByText('מוצר: ⁨אורז לבן, מבושל⁩')).toBeTruthy();
   });

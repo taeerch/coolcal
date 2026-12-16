@@ -107,6 +107,7 @@
 | [DL-95](#dl-95) | The product and amount of "a portion of" and "up to N kcal" items | Product / UX | Decided |
 | [DL-96](#dl-96) | A meal eaten by portion, with no calorie counting | Product / data model | Decided (owner) |
 | [DL-97](#dl-97) | Remembered food matches: read from earlier plans, not a store of their own | Architecture / import | Decided |
+| [DL-98](#dl-98) | A new plan keeps what was added on Today: alternatives, meals by portion, products of a portion | Product / import | Decided (owner) |
 
 ---
 
@@ -1039,4 +1040,17 @@
 - **Why:** the links are already the user's confirmed matches (the import never links by itself, IMP-7), and they are already in every backup; nothing new to store, restore or keep consistent.
 - **Trade-off:** reading every version on each import is slower with many plans (a handful here). A plan deleted on purpose still lends its links: deleting a plan is not taken as "forget its products". The store declared in schema v1 stays unused. Alternatives added on Today (DL-91), a meal marked "by portion" (DL-96) and the product saved for a "portion of" item (DL-95) are not carried to a new plan yet.
 - **In one sentence:** "A new PDF links each food to the product it was linked to in an earlier plan with the same words."
-- **Status:** decided and built (2026-12-16). **Links:** IMP-7, NUT-8, DL-55, DL-65, DL-73, DL-82.
+- **Status:** decided and built (2026-12-16); the items in the trade-off are carried by DL-98. **Links:** IMP-7, NUT-8, DL-55, DL-65, DL-73, DL-82, DL-98.
+
+<a id="dl-98"></a>
+## DL-98 A new plan keeps what was added on Today: alternatives, meals by portion, products of a portion
+- **Problem:** after DL-97 a new PDF keeps the product links, but not what the owner built on Today: the alternatives she added to items (DL-91), a meal marked "by portion" (DL-96), and the product saved for a "portion of" item (DL-95), which is found by the plan's keys, and a new plan has new keys. Her priority is a new PDF that gives a ready plan (DL-65); the owner chose this as the next step.
+- **Options:** for the plan's parts, (a) carry them from the plan in force when an import creates its draft, or (b) let her copy them by hand. For the product of a portion, (a) also match an earlier entry by the words of its part, looked up in the version it was logged under, or (b) start again in the new plan.
+- **Decision:** (a) for both.
+  - When an import creates its draft, the plan in force today lends: for each new day template, the old one that shares a weekday; in it, the meal of the same name gets the "by portion" mark; an item that shares one of the plan's own options gets the alternatives added to the old item (with their day added and their kind), unless the new item already has the same option.
+  - The draft says how many alternatives and meals by portion were carried, next to the number of linked foods (DL-97); all of it can be changed in the editor.
+  - One tap on a "portion of" item starts from the product saved last for the same item, or, failing that, for a part with the same words in any plan, within 60 days.
+- **Why:** these are her own decisions, made once; a new PDF from the dietitian should not undo them.
+- **Trade-off:** an item is recognised only by a shared option of the plan, and a meal only by its name: an item the dietitian rewrote completely gets no alternatives, and a renamed meal loses its mark. The same words in two meals share the product of a portion. Only the plan in force lends, not older plans.
+- **In one sentence:** "A new PDF keeps the alternatives, the 'by portion' meals and the portion products already set, wherever the same items and meals are."
+- **Status:** decided by the owner and built (2026-12-16). **Links:** IMP-7, CHK-13, PLN-16, DL-65, DL-91, DL-95, DL-96, DL-97.
