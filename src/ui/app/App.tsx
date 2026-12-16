@@ -5,6 +5,9 @@ import { Backup } from '../screens/Backup';
 import { PlanDraft } from '../plan/PlanDraft';
 import { PlanScreen } from '../plan/PlanScreen';
 import { Settings } from '../screens/Settings';
+import { History } from '../history/History';
+import type { DiaryDay } from '../../domain/shared/diaryDay';
+import { isDiaryDay } from '../../domain/shared/diaryDay';
 import { Today } from '../today/Today';
 import { UpdateBanner } from './UpdateBanner';
 
@@ -51,10 +54,19 @@ export function App() {
           <Route path="/plan">
             <PlanScreen />
           </Route>
+          <Route path="/history">
+            <History />
+          </Route>
+          {/* A day opened from History (DIA-1, DIA-2): Today's screen, at that day */}
+          <Route path="/day/:day">
+            {(params) =>
+              isDiaryDay(params.day) ? <Today key={params.day} initialDay={params.day as DiaryDay} /> : <NotFound />
+            }
+          </Route>
           <Route path="/plan/draft/:id">{(params) => <PlanDraft versionId={params.id} />}</Route>
           {/* The address before DL-74, in case a page is still open on it */}
           <Route path="/plan/review/:id">{(params) => <Redirect to={`/plan/draft/${params.id}`} replace />}</Route>
-          {TABS.filter((tab) => tab.path !== '/plan' && tab.path !== '/').map((tab) => (
+          {TABS.filter((tab) => tab.path === '/body').map((tab) => (
             <Route key={tab.path} path={tab.path}>
               <Placeholder title={tab.label} />
             </Route>
@@ -76,7 +88,11 @@ export function App() {
             key={tab.path}
             href={tab.path}
             aria-current={
-              location === tab.path || (tab.path !== '/' && location.startsWith(`${tab.path}/`)) ? 'page' : undefined
+              location === tab.path ||
+              (tab.path !== '/' && location.startsWith(`${tab.path}/`)) ||
+              (tab.path === '/history' && location.startsWith('/day/'))
+                ? 'page'
+                : undefined
             }
           >
             {t(tab.label)}

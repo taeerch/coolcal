@@ -24,7 +24,11 @@ function renderAt(path: string, locale: 'he' | 'en' = 'he') {
   const services = {
     bus: new ChangeBus(),
     backup: { status: async () => ({ due: false }) },
-    diary: { day: async () => ({ day, today: day, plan: null, entries: [], skippedMeals: [] }) },
+    diary: {
+      day: async () => ({ day, today: day, plan: null, entries: [], skippedMeals: [], lastChoices: new Map() }),
+      calendar: async () => ({ today: day, weekStart: 0 }),
+      period: async () => ({ today: day, days: [] }),
+    },
     foods: { list: async () => [] },
     water: { day: async () => ({ day, drinks: [], totalMl: 0, glassMl: 250, targetMl: null }) },
   } as unknown as AppServices;
@@ -62,5 +66,14 @@ describe('App shell (I18N-1, NFR-9)', () => {
   it('shows a not-found screen for unknown addresses', () => {
     renderAt('/nope');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('הדף לא נמצא');
+    cleanup();
+    renderAt('/day/not-a-day');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('הדף לא נמצא');
+  });
+
+  it('DIA-1: a day opened from History is under the History tab', () => {
+    renderAt('/day/2027-01-03');
+    const nav = screen.getByRole('navigation', { name: 'ניווט ראשי' });
+    expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('היסטוריה');
   });
 });

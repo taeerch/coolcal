@@ -77,11 +77,12 @@ function SettingsLink() {
   );
 }
 
-export function Today() {
+/** `initialDay`: a day opened from History (DIA-1); without it, the current diary day. */
+export function Today({ initialDay }: { initialDay?: DiaryDay } = {}) {
   const { t, locale } = useI18n();
   const { diary } = useServices();
   // undefined = the current diary day, which moves at the day-start hour by itself
-  const [day, setDay] = useState<DiaryDay | undefined>(undefined);
+  const [day, setDay] = useState<DiaryDay | undefined>(initialDay);
   const view = useQuery(
     ['diary', 'plan'],
     useCallback(() => diary.day(day), [diary, day]),

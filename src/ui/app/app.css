@@ -1023,3 +1023,90 @@ details > summary {
   min-inline-size: 0;
   inline-size: 100%;
 }
+
+/* ---- History (DIA-1, DIA-3) ---- */
+.segmented {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+}
+.segmented button {
+  flex: 1;
+  min-block-size: 44px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.segmented button[aria-selected='true'] {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+}
+.summary-rows {
+  margin: 0;
+}
+.summary-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 8px;
+  border-block-end: 1px solid var(--line);
+}
+.summary-row dt {
+  font-weight: 700;
+}
+.summary-row dd {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: end;
+}
+.day-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+/* A day opens on Today's screen: the arrow says it can be tapped. */
+.day-row::after {
+  content: '‹';
+  position: absolute;
+  inset-inline-end: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-size: 1.4rem;
+}
+.day-row {
+  position: relative;
+  padding-inline-end: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-block-size: 48px;
+  padding-block: 8px;
+  color: inherit;
+  text-decoration: none;
+  border-block-end: 1px solid var(--line);
+}
+.day-date {
+  font-weight: 700;
+  min-inline-size: 6.5em;
+}
+.day-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex-basis: 100%;
+}
+.tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.06);
+  font-size: 0.8rem;
+}

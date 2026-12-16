@@ -26,6 +26,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 - PDF import: an alternative without an amount takes the nearest amount before it in the line, not the first one; it is still marked for checking. Found in the owner's first import of her real plan (IMP-4, DL-72).
 
 ### Added
+- **History** (DIA-1, DIA-3, DIA-4, DL-102): a week or a month at a time, with averages over the days with entries, on how many days each target was met, and the meals by state; the days, newest first, each opening on Today's screen to change it.
 - **Values filled in for earlier entries** (owner, DL-101): when a food is linked to an item and the plan is saved, the item's earlier entries that had no values at all get them; an entry with values keeps them.
 - **Remembered food matches** (IMP-7, DL-97): an import links each food to the product it was linked to in an earlier plan with the same words, and the draft says how many foods are linked.
 - **Which product, and how much, for "a portion of" and "up to N kcal" items** (CHK-13, DL-95): the tap logs, then the question opens under the row; the amount starts within the cap, and more is said in red; the next tap uses what was saved.

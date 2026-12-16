@@ -111,6 +111,7 @@
 | [DL-99](#dl-99) | A new PDF gives exactly its own menu | Product / import | Decided (owner) |
 | [DL-100](#dl-100) | Food search results in alphabetical order | UX | Decided (owner) |
 | [DL-101](#dl-101) | Values for earlier entries that had none | Product / data | Decided (owner) |
+| [DL-102](#dl-102) | History, first slice: a week or a month, averages over logged days, days on target | Product / UX | Decided |
 
 ---
 
@@ -1091,3 +1092,16 @@
 - **Trade-off:** it happens when the plan is saved, not on its own later; entries under another plan, or of an item whose words changed, are not filled. A part with no amount ("a portion of") still needs its product (CHK-13).
 - **In one sentence:** "Linking a product fills in the earlier entries of that item that had no values, and leaves alone those that had."
 - **Status:** decided by the owner and built (2026-12-16). **Links:** NUT-6, NFR-6, NUT-10, CHK-13, DL-74, DL-82, DL-95.
+
+<a id="dl-102"></a>
+## DL-102 History, first slice: a week or a month, averages over logged days, days on target
+- **Problem:** part 8 asks for history, daily, weekly and monthly summaries and a report for the dietitian (DIA-1…DIA-4, DAT-7). What a summary should say needs choices: how to average, what to do with days with nothing logged and with values that are unknown, how to show targets over a period, and where a past day is opened and changed.
+- **Options:** for averages, (a) over every day of the period, or (b) over days with something logged (DIA-3). For targets, (a) the average against the target, or (b) on how many days the day itself was within it. For a past day, (a) a read-only page in History, or (b) Today's screen at that day, where it can be changed (DIA-2).
+- **Decision:** (b) for all three. The History tab has "week" and "month" (the user's first day of the week, PRO), moved with "previous" / "next", never past today.
+  - A summary: "days with entries: N of M" (a day with nothing logged is "no data", not a day of zeros, CHK-7); for calories, protein, carbs and fat, the average per day over those days ("at least" when some had items with no values, NUT-6), and, where a target was in force, "on target: X of Y days", with how many of them could not be told; the meals by state (DIA-4).
+  - The days, newest first: calories and protein, "meals: done/all" and tags for skipped, not marked, eaten out, or "no data". A day opens on Today's screen at that day (`/day/<date>`), under the History tab.
+  - A meal eaten by portion stays out of every total (DL-96); each day is compared with the targets in force that day (DL-93).
+- **Why:** averaging empty days in would make a week with two forgotten days look like a diet; counting days on target says what a daily target means, where an average can hide one large day and one small one. Opening Today's screen keeps one place to change a day.
+- **Trade-off:** a day logged in part (say, breakfast only) counts as logged and lowers the averages: the meals count beside it shows that. Day tabs (a single day's summary) are Today's screen itself. The report (DAT-7) and CSV (DAT-3) come in the next slice.
+- **In one sentence:** "History sums up a week or a month over the days with entries, says on how many days each target was met, and opens any day on Today's screen to change it."
+- **Status:** decided and built (2026-12-16). **Links:** DIA-1, DIA-2, DIA-3, DIA-4, CHK-7, NUT-6, DL-93, DL-96.

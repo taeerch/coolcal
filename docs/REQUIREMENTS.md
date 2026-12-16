@@ -175,7 +175,7 @@ Requirement IDs are stable and are referenced by tests and ADRs.
 |---|---|---|
 | DIA-1 | Browse any past day and see its entries and totals. | M |
 | DIA-2 | Edit and delete historical entries, keeping a modification timestamp. | M |
-| DIA-3 | Daily, weekly and monthly summaries (averages count logged days only, with the number of days shown). | M |
+| DIA-3 | Daily, weekly and monthly summaries (averages count logged days only, with the number of days shown). Built as DL-102, with the days each target was met. | M |
 | DIA-4 | Adherence metrics: % of planned components logged as planned, substituted, partial or skipped. | S |
 | DIA-5 | Compare two periods (e.g. this week vs last week). | S |
 | DIA-6 | Changes to plans or food data never alter existing entries (guaranteed by snapshots, NUT-10). | M |

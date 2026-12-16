@@ -17,6 +17,7 @@ import {
   type DiaryEntry,
   type MealStatus,
 } from '../../domain/diary/diary';
+import { summarizeDay, type DaySummary } from '../../domain/diary/summary';
 import { itemKind, itemReference, type PortionValues } from '../../domain/food/alternative';
 import { foodName, nutrientsOf, type NutritionProfile } from '../../domain/food/food';
 import type { NutrientValues } from '../../domain/nutrition/nutrients';
@@ -256,6 +257,37 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
           skippedMeals,
           lastChoices: lastChoices(earlier),
         };
+      });
+    },
+
+    /** The current diary day and the user's first day of the week, for History's weeks (DIA-3). */
+    async calendar(): Promise<{ today: DiaryDay; weekStart: number }> {
+      return uow.read(async (r) => ({ today: await today(r), weekStart: (await r.profile.get())?.weekStart ?? 0 }));
+    },
+
+    /**
+     * The days from `from` to `to` (both included, none after today), each summed up for History (DIA-1, DIA-3):
+     * its totals, its meals' states and the targets in force that day.
+     */
+    async period(from: DiaryDay, to: DiaryDay): Promise<{ today: DiaryDay; days: DaySummary[] }> {
+      return uow.read(async (r) => {
+        const now = await today(r);
+        const days: DaySummary[] = [];
+        for (let d = from, n = 0; d <= to && d <= now && n < 400; d = addDays(d, 1), n++) {
+          const plan = await planInForce(r, d);
+          const skipped = (await r.diary.listMealStatuses(d)).filter((s) => !s.deletedAt).map((s) => s.mealKey);
+          days.push(
+            summarizeDay({
+              day: d,
+              meals: plan?.template?.meals ?? [],
+              entries: await r.diary.listEntries(d),
+              skippedMeals: skipped,
+              ended: d < now,
+              targets: plan?.version.targets ?? {},
+            }),
+          );
+        }
+        return { today: now, days };
       });
     },
 

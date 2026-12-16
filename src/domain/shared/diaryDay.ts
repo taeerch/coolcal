@@ -61,3 +61,11 @@ export function startOfWeek(day: DiaryDay, weekStart: number): DiaryDay {
 export function monthOf(day: DiaryDay): string {
   return day.slice(0, 7);
 }
+
+/** The first and last day of the calendar month that contains `day`. */
+export function monthRange(day: DiaryDay): { readonly from: DiaryDay; readonly to: DiaryDay } {
+  const [y, m] = day.split('-').map(Number) as [number, number];
+  const from = `${monthOf(day)}-01` as DiaryDay;
+  const to = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) as DiaryDay;
+  return { from, to };
+}
