@@ -93,7 +93,7 @@ Requirement IDs are stable and are referenced by tests and ADRs.
 | IMP-4 | Every parsed field records a confidence state: `parsed`, `uncertain`, or `missing`. Missing quantities stay empty and are never filled with defaults. | M |
 | IMP-5 | A review screen shows the draft next to the source text (or page image) and lets the user correct, add, delete and reorder anything before approval. | M |
 | IMP-6 | A draft cannot be activated while any required field is `missing`. The user must fill it in or explicitly mark it "as directed by dietitian / unquantified". | M |
-| IMP-7 | During review, each option's food text is matched to a catalogue food item. Suggestions are allowed; the user confirms every match. Confirmed matches are remembered for future imports. | M |
+| IMP-7 | During review, each option's food text is matched to a catalogue food item. Suggestions are allowed; the user confirms every match. Confirmed matches are remembered for future imports. Built as DL-97: a food linked to the same words in any earlier plan is linked again in the next import, and the draft says how many foods are linked. | M |
 | IMP-8 | Image-only PDFs are processed with **on-device OCR** (Hebrew + English). **Promoted to Must:** the real plan PDF has no text layer (see [research/plan-pdf-analysis.md](research/plan-pdf-analysis.md)). | M |
 | IMP-9 | Optional AI-assisted structuring sends document text to an external LLM, but **only** with per-upload, explicit consent. See [Q-6] and the threat model. | C |
 | IMP-10 | The original PDF is kept locally and attached to the plan version, with an option to discard it. | S |

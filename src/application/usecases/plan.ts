@@ -19,6 +19,7 @@ import {
 } from '../../domain/plan/plan';
 import { foodName } from '../../domain/food/food';
 import { addAlternative } from '../../domain/plan/edit';
+import { applyMatches, rememberedMatches } from '../../domain/plan/matches';
 import { diaryDayOf, type DiaryDay } from '../../domain/shared/diaryDay';
 import type { Id } from '../../domain/shared/id';
 import { toInstant } from '../../domain/shared/instant';
@@ -89,6 +90,18 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
     return value as Id;
   }
 
+  /** The foods linked before to the same words, in every plan kept, linked to the parts that have none (IMP-7). */
+  async function withRememberedFoods(r: Repositories, templates: readonly DayTemplate[]): Promise<DayTemplate[]> {
+    const versions: PlanVersion[] = [];
+    for (const plan of await r.plans.listPlans()) versions.push(...(await r.plans.listVersions(plan.id)));
+    const live = new Map<string, Id>();
+    for (const [key, foodId] of rememberedMatches(versions)) {
+      const food = await r.foods.getFood(foodId);
+      if (food && !food.deletedAt) live.set(key, foodId);
+    }
+    return applyMatches(templates, live).templates;
+  }
+
   return {
     /** A fresh key for a template, meal, component or option added in the editor (DL-31). */
     newKey: (): string => ids.next(),
@@ -99,6 +112,9 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
         const user = await userId(r);
         const at = now();
         const plan: Plan = { id: ids.next(), userId: user, createdAt: at, updatedAt: at, name: input.name.trim() };
+        // An import links the foods the user linked before to the same words (IMP-7, DL-97).
+        const dayTemplates =
+          input.source.kind === 'import' ? await withRememberedFoods(r, input.dayTemplates) : [...input.dayTemplates];
         const version: PlanVersion = {
           id: ids.next(),
           userId: user,
@@ -110,7 +126,7 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
           source: input.source,
           instructions: [...input.instructions],
           targets: input.targets ?? {},
-          dayTemplates: [...input.dayTemplates],
+          dayTemplates,
         };
         await r.plans.putPlan(plan);
         await r.plans.putVersion(version);

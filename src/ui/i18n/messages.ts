@@ -343,6 +343,7 @@ const he = {
   'review.mealOptional': 'ארוחה לפי הצורך',
   'review.mealEatenOut': 'אפשר לסמן "אכלתי בחוץ"',
   'review.mealByPortion': 'לפי מנות, בלי ספירת קלוריות (למשל ארוחת שישי)',
+  'review.linked': 'מזונות שמחוברים למוצר: {n}. מזון שחיברת בתפריט קודם מתחבר כאן לבד לאותו מוצר.',
   'review.addMeal': 'הוספת ארוחה',
   'review.removeMeal': 'מחיקת הארוחה',
   'review.addItem': 'הוספת פריט',
@@ -838,6 +839,8 @@ const en: Record<MessageKey, string> = {
   'review.mealOptional': 'Meal is optional (if needed)',
   'review.mealEatenOut': 'Can be marked "eaten out"',
   'review.mealByPortion': 'By portion, no calorie counting (e.g. a Friday meal)',
+  'review.linked':
+    'Foods linked to a product: {n}. A food you linked in an earlier plan is linked here to the same product.',
   'review.addMeal': 'Add meal',
   'review.removeMeal': 'Delete meal',
   'review.addItem': 'Add item',

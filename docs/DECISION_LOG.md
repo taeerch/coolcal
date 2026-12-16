@@ -106,6 +106,7 @@
 | [DL-94](#dl-94) | One list for every item, with a search that finds the item's options first and adds new ones | UX | Decided (owner) |
 | [DL-95](#dl-95) | The product and amount of "a portion of" and "up to N kcal" items | Product / UX | Decided |
 | [DL-96](#dl-96) | A meal eaten by portion, with no calorie counting | Product / data model | Decided (owner) |
+| [DL-97](#dl-97) | Remembered food matches: read from earlier plans, not a store of their own | Architecture / import | Decided |
 
 ---
 
@@ -1026,3 +1027,16 @@
 - **Trade-off:** a new plan from a new PDF starts without the mark, so it is set again once. Foods added to that meal are left out of the count too.
 - **In one sentence:** "A meal can be marked as eaten by portion, and then nothing in it asks for products or counts toward the day's calories."
 - **Status:** decided by the owner and built (2026-12-16). **Links:** CHK-13, DSH-1, PLN-11, DL-93, DL-95.
+
+<a id="dl-97"></a>
+## DL-97 Remembered food matches: read from earlier plans, not a store of their own
+- **Problem:** IMP-7 asks that foods the user linked to plan items be linked again in the next import, so a new PDF from the dietitian does not mean linking every product again. DATA_MODEL planned a `FoodMatchMemory` store (words → food), but nothing writes it yet, and a store of its own would need a repository, both storage adapters, backup checks, and rules for when a link is forgotten.
+- **Options:** (a) the planned store, written when a draft is saved or activated; (b) read the memory from the links already in the plan versions, at import time.
+- **Decision:** (b).
+  - When an import creates its draft, every part with no food gets the food linked last (by the version's time) to the same words in any plan version kept, drafts and deleted plans included; a food deleted since is skipped. Words match whatever their case, quotes, Hebrew points or final letters; nothing else is guessed (no near matches).
+  - A plan made by hand is not touched, and a link already there is kept.
+  - The imported draft says "foods linked to a product: N", so the links are not a surprise; each can be changed or removed in the item's editor as before.
+- **Why:** the links are already the user's confirmed matches (the import never links by itself, IMP-7), and they are already in every backup; nothing new to store, restore or keep consistent.
+- **Trade-off:** reading every version on each import is slower with many plans (a handful here). A plan deleted on purpose still lends its links: deleting a plan is not taken as "forget its products". The store declared in schema v1 stays unused. Alternatives added on Today (DL-91), a meal marked "by portion" (DL-96) and the product saved for a "portion of" item (DL-95) are not carried to a new plan yet.
+- **In one sentence:** "A new PDF links each food to the product it was linked to in an earlier plan with the same words."
+- **Status:** decided and built (2026-12-16). **Links:** IMP-7, NUT-8, DL-55, DL-65, DL-73, DL-82.

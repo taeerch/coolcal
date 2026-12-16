@@ -233,6 +233,37 @@ describe('plan use cases', () => {
     expect((await plans.forDay())?.version.targets).toEqual({ fat: { max: 60, source: 'dietitian' } });
   });
 
+  it('IMP-7: an import links the foods linked before to the same words; a deleted food or a manual draft does not', async () => {
+    const { plans, foods } = await setup();
+    const label = { basisUnit: 'g', energyKcal: 380, protein: 13, carbohydrate: 60, fat: 7, servings: [] } as const;
+    const oats = await foods.saveLabel({ ...label, name: 'synthetic oats' });
+    if (!oats.ok) throw new Error('not saved');
+    const linked = (foodText: string) =>
+      JSON.parse(
+        JSON.stringify(template('regular', [0, 1, 2, 3, 4, 5, 6], foodText)).replace(
+          `"foodText":"${foodText}"`,
+          `"foodText":"${foodText}","foodId":"${oats.value.food.id}"`,
+        ),
+      ) as DayTemplate;
+    // An earlier plan, deleted since, linked the oats.
+    const first = await plans.createDraft(draft({ dayTemplates: [linked('Synthetic  Oats')] }));
+    await plans.activate(first);
+    const firstPlan = (await plans.getVersion(first))?.plan.id;
+    if (firstPlan) await plans.deletePlan(firstPlan);
+    const partOf = async (id: Id) =>
+      (await plans.getVersion(id))?.version.dayTemplates[0]?.meals[0]?.components[0]?.options[0]?.parts[0];
+    // The same words, written another way, are linked in the next import.
+    const second = await plans.createDraft(
+      draft({ dayTemplates: [template('regular', [0, 1, 2, 3, 4, 5, 6], 'synthetic oats')] }),
+    );
+    expect((await partOf(second))?.foodId).toBe(oats.value.food.id);
+    // Other words are not; a manual draft is not touched.
+    const third = await plans.createDraft(draft({ dayTemplates: [template('regular', [1], 'synthetic rice')] }));
+    expect((await partOf(third))?.foodId).toBeUndefined();
+    const manual = await plans.createDraft(draft({ source: { kind: 'manual' } }));
+    expect((await partOf(manual))?.foodId).toBeUndefined();
+  });
+
   it('a new draft is not in force yet', async () => {
     const { plans } = await setup();
     expect((await plans.getVersion(await plans.createDraft(draft())))?.inForce).toBe(false);

@@ -207,6 +207,10 @@ function Editor({ plan, version, inForce }: { plan: Plan; version: PlanVersion; 
   };
 
   const counts = reviewCounts(templates);
+  // An import links foods linked before to the same words (IMP-7, DL-97): said, so it is not a surprise.
+  const linked = templates
+    .flatMap((x) => x.meals.flatMap((m) => m.components.flatMap((c) => c.options.flatMap((o) => o.parts))))
+    .filter((p) => p.foodId).length;
   const next = firstFlagged(templates);
   const ignored = ignoredLinesOf(version.id);
   const template = templates[shown];
@@ -306,6 +310,7 @@ function Editor({ plan, version, inForce }: { plan: Plan; version: PlanVersion; 
           {t('review.allClear')}
         </p>
       )}
+      {version.source.kind === 'import' && linked > 0 && <p className="muted">{t('review.linked', { n: linked })}</p>}
       <p className="hint">{t('plan.tapToEdit')}</p>
 
       <section className="panel" aria-label={t('plan.menu')}>

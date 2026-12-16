@@ -297,6 +297,51 @@ describe('PDF import → the plan as a menu → plan in force', () => {
     expect(within(editor()).getByText(/לא ידוע כמה זה "⁨כוס⁩" במזון הזה/)).toBeTruthy();
   });
 
+  it('IMP-7, DL-97: a food linked in an earlier plan is linked again in the next import, and the draft says so', async () => {
+    const { plans, foods } = await renderPlan([['ארוחת צהריים:', '1 כוס אורז']]);
+    const rice = await foods.useReference('1');
+    if (!rice.ok) throw new Error('no rice');
+    // An earlier plan whose rice the user linked.
+    await plans.createDraft({
+      name: 'earlier',
+      source: { kind: 'import', ocrEngineVersion: 'fake' },
+      instructions: [],
+      dayTemplates: [
+        {
+          key: 't',
+          name: 't',
+          weekdays: [0],
+          meals: [
+            {
+              key: 'm',
+              name: 'm',
+              optional: false,
+              allowEatenOut: false,
+              components: [
+                {
+                  key: 'c',
+                  selection: { kind: 'chooseOne' },
+                  options: [
+                    {
+                      key: 'o',
+                      parts: [{ foodText: 'אורז', foodId: rice.value.food.id, quantity: { kind: 'unquantified' } }],
+                      constraints: [],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    await choose(syntheticPdf([syntheticJpeg(1)]));
+    await screen.findByRole('heading', PLAN_H1);
+    expect(screen.getByText(/^מזונות שמחוברים למוצר: ⁨1⁩/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^1 כוס אורז/ }));
+    expect(await screen.findByText('מוצר: ⁨אורז לבן, מבושל⁩')).toBeTruthy();
+  });
+
   it('DL-82/DL-83/DL-84: type "1 בקבוק", enter the label, see one portion against the item’s limits', async () => {
     await renderPlan([['ארוחת ביניים:', 'גביע יוגורט / משקה סינתטי (עד 160 קלוריות)']]);
     await choose(syntheticPdf([syntheticJpeg(1)]));
