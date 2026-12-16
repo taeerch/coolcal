@@ -17,10 +17,10 @@ import {
   type PlanVersion,
   type TargetSet,
 } from '../../domain/plan/plan';
-import { foodName } from '../../domain/food/food';
+import { foodName, nutrientsOf } from '../../domain/food/food';
 import { addAlternative } from '../../domain/plan/edit';
-import { applyMatches, carryOver, rememberedMatches } from '../../domain/plan/matches';
-import { diaryDayOf, type DiaryDay } from '../../domain/shared/diaryDay';
+import { applyMatches, rememberedMatches } from '../../domain/plan/matches';
+import { addDays, diaryDayOf, type DiaryDay } from '../../domain/shared/diaryDay';
 import type { Id } from '../../domain/shared/id';
 import { toInstant } from '../../domain/shared/instant';
 import { err, ok, type Result } from '../../domain/shared/result';
@@ -90,10 +90,7 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
     return value as Id;
   }
 
-  /**
-   * The foods linked before to the same words, in every plan kept, linked to the parts that have none (IMP-7); then
-   * the alternatives and "by portion" marks of the plan in force, carried to the same places (DL-98).
-   */
+  /** The foods linked before to the same words, in every plan kept, linked to the parts that have none (IMP-7). */
   async function withRememberedFoods(r: Repositories, templates: readonly DayTemplate[]): Promise<DayTemplate[]> {
     const versions: PlanVersion[] = [];
     for (const plan of await r.plans.listPlans()) versions.push(...(await r.plans.listVersions(plan.id)));
@@ -102,10 +99,49 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
       const food = await r.foods.getFood(foodId);
       if (food && !food.deletedAt) live.set(key, foodId);
     }
-    const linked = applyMatches(templates, live).templates;
-    // What the user added to the plan in force is carried to the same places (owner, DL-98).
-    const current = await planInForce(r, await today(r));
-    return current ? carryOver(linked, current.version.dayTemplates, () => ids.next()).templates : linked;
+    // Only links: a new PDF gives exactly its own menu, with nothing added from the plan before (owner, DL-99).
+    return applyMatches(templates, live).templates;
+  }
+
+  /**
+   * Entries logged under this plan with no values at all get them from a food linked since to their part (owner,
+   * DL-101): logged before the link, they were left unknown (NUT-6). An entry that has any value, or a product of its
+   * own, is never changed: values worked out before stay as they were (NFR-6). How many were filled.
+   */
+  async function fillMissing(r: Repositories, version: PlanVersion): Promise<number> {
+    const mine = new Set((await r.plans.listVersions(version.planId)).map((v) => v.id));
+    const starts = (await r.plans.listActivations())
+      .filter((a) => a.planVersionId !== null && mine.has(a.planVersionId))
+      .map((a) => a.effectiveFrom)
+      .sort();
+    const last = await today(r);
+    let filled = 0;
+    let day = starts[0] ?? last;
+    for (let n = 0; day <= last && n < 400; n++, day = addDays(day, 1)) {
+      for (const e of await r.diary.listEntries(day)) {
+        const ref = e.plan;
+        if (e.deletedAt || e.kind !== 'planned' || e.foodId || !ref || !('optionKey' in ref)) continue;
+        if (!mine.has(ref.versionId) || Object.values(e.nutrients).some((v) => typeof v === 'number')) continue;
+        const part = version.dayTemplates
+          .find((t) => t.key === ref.templateKey)
+          ?.meals.find((m) => m.key === ref.mealKey)
+          ?.components.find((c) => c.key === ref.componentKey)
+          ?.options.find((o) => o.key === ref.optionKey)?.parts[ref.partIndex];
+        const food = part?.foodId ? await r.foods.getFood(part.foodId) : undefined;
+        const profile = food && !food.deletedAt ? await r.foods.getProfile(food.currentProfileId) : undefined;
+        const values = profile && nutrientsOf(profile, e.actual.quantity);
+        if (!food || !profile || !values?.ok) continue;
+        await r.diary.putEntry({
+          ...e,
+          foodId: food.id,
+          profileId: profile.id,
+          nutrients: values.value,
+          updatedAt: now(),
+        });
+        filled++;
+      }
+    }
+    return filled;
   }
 
   return {
@@ -201,6 +237,7 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
       versionId: Id,
       effectiveFrom?: DiaryDay,
     ): Promise<Result<void, 'notFound' | 'notDraft' | readonly PlanProblem[]>> {
+      let filled = 0;
       const result = await uow.write(async (r) => {
         const version = await r.plans.getVersion(versionId);
         if (!version || version.deletedAt) return err('notFound' as const);
@@ -226,6 +263,7 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
           if (plan.id !== version.planId && !plan.archivedAt)
             await r.plans.putPlan({ ...plan, archivedAt: at, updatedAt: at });
         }
+        filled = await fillMissing(r, version);
         const plan = await r.plans.getPlan(version.planId);
         if (plan?.archivedAt) {
           const unarchived: { -readonly [K in keyof Plan]: Plan[K] } = { ...plan, updatedAt: at };
@@ -234,7 +272,7 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
         }
         return ok(undefined);
       });
-      if (result.ok) bus.publish(['plan']);
+      if (result.ok) bus.publish(filled > 0 ? ['plan', 'diary'] : ['plan']);
       return result;
     },
 

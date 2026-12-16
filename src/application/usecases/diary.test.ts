@@ -472,7 +472,7 @@ describe('foods outside the plan (CHK-4, CHK-5, DL-90)', () => {
     expect(await diary.stepOption(day, chicken, 1)).toEqual({ ok: false, error: 'noStepper' });
   });
 
-  it('DL-98: in a new plan, the same words start from the product used in the previous one', async () => {
+  it('DL-99: in a new plan, the same words start from the product used in the previous one', async () => {
     const { diary, plans, riceId } = await withRice();
     const yesterday = '2027-01-04' as DiaryDay;
     await diary.toggleOption(yesterday, opt('breakfast', 'bread', 'crackers'));
@@ -488,6 +488,36 @@ describe('foods outside the plan (CHK-4, CHK-5, DL-90)', () => {
     await plans.activate(next);
     await diary.toggleOption(day, opt('breakfast', 'bread', 'crackers-2'));
     expect((await diary.day(day)).entries[0]).toMatchObject({ foodId: riceId, actual: { quantity: grams(100) } });
+  });
+
+  it('DL-101: a food linked since gives its values to earlier entries that had none; entries with values stay', async () => {
+    const { diary, plans, foods, versionId } = await setup();
+    const chicken = opt('lunch', 'grain', 'chicken');
+    const link = async (foodId: Id) => {
+      const copy = await plans.editCopy(versionId!);
+      const draft = (await plans.getVersion(copy!))!.version;
+      const dayTemplates = JSON.parse(
+        JSON.stringify(draft.dayTemplates).replace(
+          /"foodText":"synthetic chicken"(,"foodId":"[^"]*")?/,
+          `"foodText":"synthetic chicken","foodId":"${foodId}"`,
+        ),
+      );
+      await plans.saveDraft({ ...draft, dayTemplates });
+      await plans.activate(copy!);
+    };
+    await diary.toggleOption('2027-01-03' as DiaryDay, chicken);
+    await diary.toggleOption('2027-01-03' as DiaryDay, opt('breakfast', 'bread', 'slices')); // never linked
+    const a = await foods.saveLabel(chickenLabel);
+    await link(a.ok ? a.value.food.id : ('' as Id));
+    const kcal = async (d: string) =>
+      (await diary.day(d as DiaryDay)).entries.map((e) => `${e.foodName}:${e.nutrients.energyKcal ?? '?'}`);
+    expect(await kcal('2027-01-03')).toEqual(['synthetic chicken:297', 'synthetic bread:?']);
+    // Logged today with the link: values. Then another food is linked: today's entry keeps what it had.
+    await diary.toggleOption(day, chicken);
+    const b = await foods.saveLabel({ ...chickenLabel, name: 'other chicken', energyKcal: 200 });
+    await link(b.ok ? b.value.food.id : ('' as Id));
+    expect(await kcal('2027-01-05')).toEqual(['synthetic chicken:297']);
+    expect(await kcal('2027-01-03')).toEqual(['synthetic chicken:297', 'synthetic bread:?']);
   });
 
   it('CHK-10: the amount can be changed later and the nutrients follow; planned entries are not changed here', async () => {

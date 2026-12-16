@@ -17,7 +17,7 @@ import {
 import {
   buildIndex,
   referencePenalty,
-  search,
+  searchMore,
   type ReferenceFood,
   type ReferenceSet,
   type SearchIndex,
@@ -51,6 +51,8 @@ export interface FoodSearch {
   readonly reference: readonly ReferenceFood[];
   /** null when the reference file could not be loaded: the user's own foods still work */
   readonly attribution: ReferenceSet['attribution'] | null;
+  /** More foods matched than were listed: more letters narrow them (DL-100) */
+  readonly more: boolean;
 }
 
 export function foodUseCases({ uow, clock, ids, bus, catalog }: FoodDeps) {
@@ -146,21 +148,27 @@ export function foodUseCases({ uow, clock, ids, bus, catalog }: FoodDeps) {
     },
 
     /**
-     * Foods matching what the user typed (NUT-8): their own first, then the reference foods. A reference food
-     * already copied shows once, as the user's own.
+     * Foods matching what the user typed (NUT-8): their own first, then the reference foods, each in alphabetical
+     * order (owner, DL-100). A reference food already copied shows once, as the user's own.
      */
     async search(query: string, limit = 12): Promise<FoodSearch> {
       const views = await list();
-      const mine = search(
+      const mine = searchMore(
         buildIndex(views, (v) => ({ name: foodName(v.food), other: v.food.names.en ?? '' })),
         query,
         limit,
       );
       const ref = await reference();
-      if (!ref) return { mine, reference: [], attribution: null };
+      if (!ref) return { mine: mine.items, reference: [], attribution: null, more: mine.more };
       const used = new Set(views.filter((v) => v.food.origin.source === 'tzameret').map((v) => v.food.origin.sourceId));
-      const found = search(ref.index, query, limit + used.size).filter((f) => !used.has(f.code));
-      return { mine, reference: found.slice(0, limit), attribution: ref.set.attribution };
+      const found = searchMore(ref.index, query, limit + used.size);
+      const fresh = found.items.filter((f) => !used.has(f.code));
+      return {
+        mine: mine.items,
+        reference: fresh.slice(0, limit),
+        attribution: ref.set.attribution,
+        more: mine.more || found.more || fresh.length > limit,
+      };
     },
 
     /** The user's copy of a reference food, made on first use (DL-28): later dataset editions never change it. */

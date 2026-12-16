@@ -156,7 +156,7 @@ export function diaryUseCases({ uow, clock, ids, bus }: DiaryDeps) {
   }
 
   /**
-   * Whether an entry logged a part with the same words as `part` (DL-98), looked up in the version it was logged
+   * Whether an entry logged a part with the same words as `part` (DL-99), looked up in the version it was logged
    * under: the product used for "a portion of fish" in the previous plan is used in the new one too.
    */
   async function wordsOf(r: Repositories, recent: readonly DiaryEntry[], part: OptionPart) {

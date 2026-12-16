@@ -1,6 +1,14 @@
 // The bundled reference foods: reading the file and searching it (NUT-8, DL-86, DL-87). Synthetic foods only.
 import { describe, expect, it } from 'vitest';
-import { buildIndex, parseReferenceFile, referencePenalty, search, searchWords, type ReferenceFood } from './reference';
+import {
+  buildIndex,
+  parseReferenceFile,
+  referencePenalty,
+  search,
+  searchMore,
+  searchWords,
+  type ReferenceFood,
+} from './reference';
 
 const header = {
   format: 1,
@@ -75,9 +83,10 @@ describe('search (NUT-8)', () => {
   const index = buildIndex(foods, (f) => ({ name: f.he, penalty: referencePenalty(f) }));
   const codes = (q: string) => search(index, q).map((f) => f.code);
 
-  it('finds foods whose words start with every word typed, the main name first', () => {
+  it('finds foods whose words start with every word typed, in alphabetical order (owner, DL-100)', () => {
     expect(codes('אורז')).toEqual(['2', '3', '1']); // the weight before cooking last (DL-87)
     expect(codes('אורז מבו')).toEqual(['2', '1']);
+    expect(codes('חלב')).toEqual(['4', '3']); // "חלב, 3%" before "פודינג … עם חלב"
   });
 
   it('ranks weights before cooking after foods as eaten (NUT-5, DL-87)', () => {
@@ -98,7 +107,9 @@ describe('search (NUT-8)', () => {
     expect(codes('אורז בשר')).toEqual([]);
   });
 
-  it('keeps to the limit', () => {
+  it('keeps to the limit, and says when there were more', () => {
     expect(search(index, 'א', 1)).toHaveLength(1);
+    expect(searchMore(index, 'אורז', 2)).toEqual({ items: [foods[1], foods[2]], more: true });
+    expect(searchMore(index, 'אורז', 3).more).toBe(false);
   });
 });

@@ -344,8 +344,6 @@ const he = {
   'review.mealEatenOut': 'אפשר לסמן "אכלתי בחוץ"',
   'review.mealByPortion': 'לפי מנות, בלי ספירת קלוריות (למשל ארוחת שישי)',
   'review.linked': 'מזונות שמחוברים למוצר: {n}. מזון שחיברת בתפריט קודם מתחבר כאן לבד לאותו מוצר.',
-  'review.carriedAlternatives': 'חלופות שהוספת, שעברו מהתפריט הקודם לאותם פריטים: {n}.',
-  'review.carriedByPortion': 'ארוחות לפי מנות, בלי ספירת קלוריות: {n} (כמו בתפריט הקודם).',
   'review.addMeal': 'הוספת ארוחה',
   'review.removeMeal': 'מחיקת הארוחה',
   'review.addItem': 'הוספת פריט',
@@ -404,6 +402,7 @@ const he = {
   'food.kcalPer100ml': '{kcal} קלוריות ל-100 מ"ל',
   'food.beforeCooking': 'לפני בישול',
   'food.noResults': 'לא נמצא. אפשר לנסות מילה אחרת, או להזין ערכים מהתווית.',
+  'food.more': 'יש עוד תוצאות: אפשר להקליד עוד אותיות כדי לצמצם.',
   'food.referenceUnavailable': 'מאגר המזונות לא נטען. המזונות ששמרת זמינים.',
   'food.fromReference': 'הערכים ממאגר התזונה הלאומי של משרד הבריאות.',
   'food.rawWarning':
@@ -843,8 +842,6 @@ const en: Record<MessageKey, string> = {
   'review.mealByPortion': 'By portion, no calorie counting (e.g. a Friday meal)',
   'review.linked':
     'Foods linked to a product: {n}. A food you linked in an earlier plan is linked here to the same product.',
-  'review.carriedAlternatives': 'Alternatives you added, carried from the previous plan to the same items: {n}.',
-  'review.carriedByPortion': 'Meals by portion, with no calorie counting: {n} (as in the previous plan).',
   'review.addMeal': 'Add meal',
   'review.removeMeal': 'Delete meal',
   'review.addItem': 'Add item',
@@ -903,6 +900,7 @@ const en: Record<MessageKey, string> = {
   'food.kcalPer100ml': '{kcal} kcal per 100 ml',
   'food.beforeCooking': 'before cooking',
   'food.noResults': 'Nothing found. Try another word, or enter values from the label.',
+  'food.more': 'There are more results: type more letters to narrow them.',
   'food.referenceUnavailable': 'The food database did not load. Your saved foods are available.',
   'food.fromReference': 'Values from the Ministry of Health national nutrition database.',
   'food.rawWarning':

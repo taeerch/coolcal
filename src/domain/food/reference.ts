@@ -97,6 +97,8 @@ const PREFIXES = /^[והבלמש]/;
 
 interface Entry<T> {
   readonly item: T;
+  /** The name as shown, for the order of the results */
+  readonly name: string;
   /** Words of the name, in order */
   readonly words: readonly string[];
   /** Words of the other name (English), searched too but worth less */
@@ -115,7 +117,7 @@ export function buildIndex<T>(
   return {
     entries: items.map((item) => {
       const { name, other = '', penalty = 0 } = describe(item);
-      return { item, words: searchWords(name), other: searchWords(other), penalty };
+      return { item, name, words: searchWords(name), other: searchWords(other), penalty };
     }),
   };
 }
@@ -123,39 +125,29 @@ export function buildIndex<T>(
 const matches = (word: string, query: string) =>
   word.startsWith(query) || (PREFIXES.test(word) && word.length > 2 && word.slice(1).startsWith(query));
 
-/** "with": a dish with additions, ranked after the plain food unless it was asked for */
-const WITH = searchWords('עם')[0] ?? '';
+const ALPHABET = new Intl.Collator('he', { numeric: true });
 
 /**
- * Foods with a word starting with each word of the query, best first: whole words over beginnings of words,
- * words early in the name, plain foods over dishes "with" additions (fewer other words), and weights "before
- * cooking" last (DL-87).
+ * Foods with a word starting with each word of the query, in alphabetical order (owner, DL-100: easier to scan than
+ * a guess at the best match), with weights "before cooking" after the rest (DL-87). `more`: there were more than
+ * `limit`, so typing more letters narrows them.
  */
 export function search<T>(index: SearchIndex<T>, query: string, limit = 20): T[] {
+  return searchMore(index, query, limit).items;
+}
+
+export function searchMore<T>(
+  index: SearchIndex<T>,
+  query: string,
+  limit = 20,
+): { readonly items: T[]; readonly more: boolean } {
   const terms = searchWords(query);
-  if (terms.length === 0) return [];
-  const scored: { item: T; score: number }[] = [];
-  for (const e of index.entries) {
-    let score = 0;
-    let found = true;
-    for (const q of terms) {
-      const at = e.words.findIndex((w) => matches(w, q));
-      if (at >= 0) {
-        score += (e.words[at] === q ? 6 : 4) + Math.max(0, 3 - at);
-        continue;
-      }
-      if (e.other.some((w) => w.startsWith(q))) score += 2;
-      else found = false;
-    }
-    if (!found) continue;
-    score -= 0.6 * Math.max(0, e.words.length - terms.length) + e.penalty;
-    if (e.words.includes(WITH) && !terms.includes(WITH)) score -= 2;
-    scored.push({ item: e.item, score });
-  }
-  return scored
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
-    .map((s) => s.item);
+  if (terms.length === 0) return { items: [], more: false };
+  const found = index.entries.filter((e) =>
+    terms.every((q) => e.words.some((w) => matches(w, q)) || e.other.some((w) => w.startsWith(q))),
+  );
+  found.sort((a, b) => Number(a.penalty > 0) - Number(b.penalty > 0) || ALPHABET.compare(a.name, b.name));
+  return { items: found.slice(0, limit).map((e) => e.item), more: found.length > limit };
 }
 
 /** Weights "before cooking" or "dry" rank after foods as eaten (NUT-5, DL-87). */

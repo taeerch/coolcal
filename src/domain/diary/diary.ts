@@ -281,7 +281,7 @@ export function lastProduct(
   entries: readonly DiaryEntry[],
   at: Pick<PlanRef, 'mealKey' | 'componentKey' | 'optionKey' | 'partIndex'>,
   part: Pick<OptionPart, 'foodId' | 'quantity'>,
-  /** Also an entry of another plan for a part with the same words (DL-98): keys differ between plans */
+  /** Also an entry of another plan for a part with the same words (DL-99): keys differ between plans */
   sameWords?: (entry: DiaryEntry) => boolean,
 ): DiaryEntry | undefined {
   let best: DiaryEntry | undefined;

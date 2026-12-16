@@ -107,7 +107,10 @@
 | [DL-95](#dl-95) | The product and amount of "a portion of" and "up to N kcal" items | Product / UX | Decided |
 | [DL-96](#dl-96) | A meal eaten by portion, with no calorie counting | Product / data model | Decided (owner) |
 | [DL-97](#dl-97) | Remembered food matches: read from earlier plans, not a store of their own | Architecture / import | Decided |
-| [DL-98](#dl-98) | A new plan keeps what was added on Today: alternatives, meals by portion, products of a portion | Product / import | Decided (owner) |
+| [DL-98](#dl-98) | A new plan keeps what was added on Today: alternatives, meals by portion, products of a portion | Product / import | Reversed (DL-99) |
+| [DL-99](#dl-99) | A new PDF gives exactly its own menu | Product / import | Decided (owner) |
+| [DL-100](#dl-100) | Food search results in alphabetical order | UX | Decided (owner) |
+| [DL-101](#dl-101) | Values for earlier entries that had none | Product / data | Decided (owner) |
 
 ---
 
@@ -1040,7 +1043,7 @@
 - **Why:** the links are already the user's confirmed matches (the import never links by itself, IMP-7), and they are already in every backup; nothing new to store, restore or keep consistent.
 - **Trade-off:** reading every version on each import is slower with many plans (a handful here). A plan deleted on purpose still lends its links: deleting a plan is not taken as "forget its products". The store declared in schema v1 stays unused. Alternatives added on Today (DL-91), a meal marked "by portion" (DL-96) and the product saved for a "portion of" item (DL-95) are not carried to a new plan yet.
 - **In one sentence:** "A new PDF links each food to the product it was linked to in an earlier plan with the same words."
-- **Status:** decided and built (2026-12-16); the items in the trade-off are carried by DL-98. **Links:** IMP-7, NUT-8, DL-55, DL-65, DL-73, DL-82, DL-98.
+- **Status:** decided and built (2026-12-16); the other items in the trade-off were carried by DL-98, which the owner reversed (DL-99): links stay, nothing else. **Links:** IMP-7, NUT-8, DL-55, DL-65, DL-73, DL-82, DL-98, DL-99.
 
 <a id="dl-98"></a>
 ## DL-98 A new plan keeps what was added on Today: alternatives, meals by portion, products of a portion
@@ -1053,4 +1056,38 @@
 - **Why:** these are her own decisions, made once; a new PDF from the dietitian should not undo them.
 - **Trade-off:** an item is recognised only by a shared option of the plan, and a meal only by its name: an item the dietitian rewrote completely gets no alternatives, and a renamed meal loses its mark. The same words in two meals share the product of a portion. Only the plan in force lends, not older plans.
 - **In one sentence:** "A new PDF keeps the alternatives, the 'by portion' meals and the portion products already set, wherever the same items and meals are."
-- **Status:** decided by the owner and built (2026-12-16). **Links:** IMP-7, CHK-13, PLN-16, DL-65, DL-91, DL-95, DL-96, DL-97.
+- **Status:** built (2026-12-16), then **reversed by the owner the same day (DL-99)**: a new PDF must give exactly its own menu. Only the product of a portion found by words in an earlier plan stays. **Links:** IMP-7, CHK-13, PLN-16, DL-65, DL-91, DL-95, DL-96, DL-97, DL-99.
+
+<a id="dl-99"></a>
+## DL-99 A new PDF gives exactly its own menu
+- **Problem:** DL-98 carried the alternatives added on Today and the "by portion" mark into the draft of a new import. The owner: a new plan from a new PDF must be exactly what the PDF says, with nothing she added herself and nothing from the plan before; what she added may stay in a general bank, to add again later if she wants.
+- **Options:** (a) keep carrying, with a switch; (b) carry nothing into the menu, and keep the added foods available.
+- **Decision:** (b). An import adds nothing to the menu from the plan before: no alternatives, no "by portion" mark (set again in the meal editor, DL-96). What stays, because it is not part of the menu:
+  - product links to the same words (DL-97): they give values, not items;
+  - the targets in force, which come from the dietitian apart from the PDF (DL-93);
+  - the product saved for a "portion of" item, found by its words when logging (DL-95, DL-98).
+  The foods behind her alternatives stay among "your foods", which the search lists first (DL-94), so an alternative can be added again from the item's list.
+- **Why:** the PDF is the dietitian's plan; the draft is checked against it, and additions from elsewhere make that check harder.
+- **Trade-off:** alternatives and the Friday mark are added again by hand after a new PDF, a few taps each.
+- **In one sentence:** "A new PDF gives exactly its own menu; what was added before stays as saved foods, to add again if wanted."
+- **Status:** decided by the owner and built (2026-12-16). **Links:** IMP-7, PLN-16, DL-91, DL-93, DL-94, DL-96, DL-97, DL-98.
+
+<a id="dl-100"></a>
+## DL-100 Food search results in alphabetical order
+- **Problem:** the search listed the six best guesses (whole words, words early in the name, plain foods first). The owner prefers alphabetical order: it makes the list easier to scan. A guess also put a processed product before a plain food.
+- **Options:** (a) better guesses; (b) alphabetical order, with a longer list.
+- **Decision:** (b). The foods that match (every word typed starts a word of the name) are listed from א to ת: the user's own foods, then the national database. Weights before cooking stay last, with their mark (DL-87). Up to 30 of each; when there are more, a hint says to type more letters.
+- **Why:** her choice; alphabetical order is predictable, so she knows where to look.
+- **Trade-off:** a short query lists many foods, and the best match may be further down; more letters narrow it.
+- **In one sentence:** "Search results are listed from א to ת, up to 30, and more letters narrow them."
+- **Status:** decided by the owner and built (2026-12-16). **Links:** NUT-8, DL-86, DL-87, DL-94.
+
+<a id="dl-101"></a>
+## DL-101 Values for earlier entries that had none
+- **Problem:** an item logged before a product was linked to it has no values (NUT-6), so the days before the link read "at least". The owner: filling them is right only where there was no calculation; where there was one, the new values may differ, and the old ones stand.
+- **Options:** (a) fill every earlier entry of the item with the new food's values; (b) fill only entries with no values at all; (c) leave them.
+- **Decision:** (b). When a plan version is saved and takes effect (a link added in the editor, DL-74), each entry logged under that plan with no value at all, no product of its own (DL-95) and an amount the food can convert, takes the values of the food now linked to its part. Entries with any value are never changed (NFR-6).
+- **Why:** the earlier days become complete without rewriting what was worked out at the time.
+- **Trade-off:** it happens when the plan is saved, not on its own later; entries under another plan, or of an item whose words changed, are not filled. A part with no amount ("a portion of") still needs its product (CHK-13).
+- **In one sentence:** "Linking a product fills in the earlier entries of that item that had no values, and leaves alone those that had."
+- **Status:** decided by the owner and built (2026-12-16). **Links:** NUT-6, NFR-6, NUT-10, CHK-13, DL-74, DL-82, DL-95.

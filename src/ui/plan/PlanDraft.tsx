@@ -211,11 +211,6 @@ function Editor({ plan, version, inForce }: { plan: Plan; version: PlanVersion; 
   const linked = templates
     .flatMap((x) => x.meals.flatMap((m) => m.components.flatMap((c) => c.options.flatMap((o) => o.parts))))
     .filter((p) => p.foodId).length;
-  // What was carried from the plan in force (DL-98): the user's alternatives and meals by portion.
-  const added = templates
-    .flatMap((x) => x.meals.flatMap((m) => m.components.flatMap((c) => c.options)))
-    .filter((o) => o.addedOn).length;
-  const byPortion = templates.flatMap((x) => x.meals).filter((m) => m.byPortion).length;
   const next = firstFlagged(templates);
   const ignored = ignoredLinesOf(version.id);
   const template = templates[shown];
@@ -316,12 +311,6 @@ function Editor({ plan, version, inForce }: { plan: Plan; version: PlanVersion; 
         </p>
       )}
       {version.source.kind === 'import' && linked > 0 && <p className="muted">{t('review.linked', { n: linked })}</p>}
-      {version.source.kind === 'import' && added > 0 && (
-        <p className="muted">{t('review.carriedAlternatives', { n: added })}</p>
-      )}
-      {version.source.kind === 'import' && byPortion > 0 && (
-        <p className="muted">{t('review.carriedByPortion', { n: byPortion })}</p>
-      )}
       <p className="hint">{t('plan.tapToEdit')}</p>
 
       <section className="panel" aria-label={t('plan.menu')}>

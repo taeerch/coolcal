@@ -264,40 +264,23 @@ describe('plan use cases', () => {
     expect((await partOf(manual))?.foodId).toBeUndefined();
   });
 
-  it('DL-98: an import takes the alternatives and "by portion" marks of the plan in force; a manual draft does not', async () => {
+  it('DL-99: a new import gives exactly its own menu: no alternatives or "by portion" marks from the plan before', async () => {
     const { plans } = await setup();
     const current = template('regular', [0, 1, 2, 3, 4, 5, 6]);
     const meal = current.meals[0];
     const item = meal?.components[0];
     const first = item?.options[0];
-    const firstPart = first?.parts[0];
-    if (!meal || !item || !first || !firstPart) throw new Error('no item');
+    if (!meal || !item || !first) throw new Error('no item');
     const added = { ...first, key: 'mine', addedOn: '2027-01-04' as DiaryDay };
     const old: DayTemplate = {
       ...current,
-      meals: [
-        {
-          ...meal,
-          byPortion: true,
-          components: [
-            {
-              ...item,
-              options: [...item.options, { ...added, parts: [{ ...firstPart, foodText: 'synthetic barley' }] }],
-            },
-          ],
-        },
-      ],
+      meals: [{ ...meal, byPortion: true, components: [{ ...item, options: [...item.options, added] }] }],
     };
     await plans.activate(await plans.createDraft(draft({ dayTemplates: [old] })));
     const imported = await plans.createDraft(draft({ dayTemplates: [template('new', [1, 2])] }));
     const got = (await plans.getVersion(imported))?.version.dayTemplates[0]?.meals[0];
-    expect(got?.byPortion).toBe(true);
-    expect(got?.components[0]?.options.map((o) => o.parts[0]?.foodText)).toEqual([
-      'synthetic oats',
-      'synthetic barley',
-    ]);
-    const manual = await plans.createDraft(draft({ source: { kind: 'manual' }, dayTemplates: [template('m', [1])] }));
-    expect((await plans.getVersion(manual))?.version.dayTemplates[0]?.meals[0]?.byPortion).toBeUndefined();
+    expect(got?.byPortion).toBeUndefined();
+    expect(got?.components[0]?.options.map((o) => o.key)).toEqual(['o1']);
   });
 
   it('a new draft is not in force yet', async () => {

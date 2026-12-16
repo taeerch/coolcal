@@ -93,7 +93,7 @@ Requirement IDs are stable and are referenced by tests and ADRs.
 | IMP-4 | Every parsed field records a confidence state: `parsed`, `uncertain`, or `missing`. Missing quantities stay empty and are never filled with defaults. | M |
 | IMP-5 | A review screen shows the draft next to the source text (or page image) and lets the user correct, add, delete and reorder anything before approval. | M |
 | IMP-6 | A draft cannot be activated while any required field is `missing`. The user must fill it in or explicitly mark it "as directed by dietitian / unquantified". | M |
-| IMP-7 | During review, each option's food text is matched to a catalogue food item. Suggestions are allowed; the user confirms every match. Confirmed matches are remembered for future imports. Built as DL-97: a food linked to the same words in any earlier plan is linked again in the next import, and the draft says how many foods are linked. The plan in force also lends its added alternatives and "by portion" marks to the same items and meals (DL-98). | M |
+| IMP-7 | During review, each option's food text is matched to a catalogue food item. Suggestions are allowed; the user confirms every match. Confirmed matches are remembered for future imports. Built as DL-97: a food linked to the same words in any earlier plan is linked again in the next import, and the draft says how many foods are linked. Nothing else comes from the plan before: a new PDF gives exactly its menu (owner, DL-99). | M |
 | IMP-8 | Image-only PDFs are processed with **on-device OCR** (Hebrew + English). **Promoted to Must:** the real plan PDF has no text layer (see [research/plan-pdf-analysis.md](research/plan-pdf-analysis.md)). | M |
 | IMP-9 | Optional AI-assisted structuring sends document text to an external LLM, but **only** with per-upload, explicit consent. See [Q-6] and the threat model. | C |
 | IMP-10 | The original PDF is kept locally and attached to the plan version, with an option to discard it. | S |
@@ -153,7 +153,7 @@ Requirement IDs are stable and are referenced by tests and ADRs.
 | NUT-5 | **MVP: all quantities are weights as eaten, i.e. after cooking** (owner decision). Foods that are normally cooked must be linked only to cooked/prepared nutrition profiles. Foods eaten as they are (fruit, bread, cheese) use their ready-to-eat profile. Every profile still records its `state` field, so **raw/dry weights with conversion can be added later** without a migration. Search ranks raw/dry profiles last, with a "before cooking" badge, and a linked one shows a warning (DL-87; previously "hides"). | M |
 | NUT-6 | A missing nutrient value is stored as `null`, not 0. Totals that include unknowns are marked "≥ value / incomplete". | M |
 | NUT-7 | Foods can be entered manually from a product label, with the label's basis (per 100 g / per serving), and the size of the product's own unit ("bottle = 250 ml") (owner, DL-82). | M |
-| NUT-8 | A bundled, offline reference dataset is available for search (see FEASIBILITY §4). Online lookups, if any, are optional. | M |
+| NUT-8 | A bundled, offline reference dataset is available for search (see FEASIBILITY §4). Online lookups, if any, are optional. Results are listed in alphabetical order (owner, DL-100). | M |
 | NUT-9 | Branded foods and generic foods are told apart in the UI. | S |
 | NUT-10 | Updating a food's profile creates a new profile version. Past diary entries keep their snapshot values. | M |
 | NUT-11 | Values are displayed rounded (kcal to 1, macros to 0.1 g) but stored with full precision. | M |

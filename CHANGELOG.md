@@ -4,6 +4,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 
 ## [Unreleased]
 ### Changed
+- **A new PDF gives exactly its menu** (owner, DL-99): an import adds nothing from the plan before (no alternatives added on Today, no "by portion" mark); only product links are remembered (DL-97). The foods added stay among "your foods" in the search.
+- **Food search in alphabetical order** (owner, DL-100): the user's foods, then the national database, each from א to ת, with weights before cooking last; up to 30 of each, and a hint to type more letters when there are more.
 - **One list for every item on Today** (owner, DL-94, CHK-16): "options (n)" opens the same list whether the item is ticked or not; a tap chooses or swaps, "+ also" logs one more, and its search shows the item's own options first, then foods to add as a new alternative. An item with one option has no list.
 - **Today, every item is one row with a picker** (owner, DL-91, DL-92, CHK-16): the plan's options and the user's own, alike, starting at the option logged last; once logged, "swap or add" shows them all. "I ate something else" became "+ new alternative".
 - **An alternative is matched by the kind of part** (owner, DL-92): a carb by carbohydrate, a protein by protein, a fat by fat, else calories, with the calories shown; the kind is inferred, changeable and kept on the item; a food of another kind is said. It gets a short name for the menu, and on Today it shows like the plan's options.
@@ -24,7 +26,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 - PDF import: an alternative without an amount takes the nearest amount before it in the line, not the first one; it is still marked for checking. Found in the owner's first import of her real plan (IMP-4, DL-72).
 
 ### Added
-- **A new plan keeps what was added on Today** (owner, DL-98): an import takes the alternatives added to the same items and the "by portion" mark of the meal of the same name from the plan in force, and a "portion of" item starts from the product used for the same words before.
+- **Values filled in for earlier entries** (owner, DL-101): when a food is linked to an item and the plan is saved, the item's earlier entries that had no values at all get them; an entry with values keeps them.
 - **Remembered food matches** (IMP-7, DL-97): an import links each food to the product it was linked to in an earlier plan with the same words, and the draft says how many foods are linked.
 - **Which product, and how much, for "a portion of" and "up to N kcal" items** (CHK-13, DL-95): the tap logs, then the question opens under the row; the amount starts within the cap, and more is said in red; the next tap uses what was saved.
 - **A meal eaten by portion** (owner, DL-96): marked in the meal editor, it asks for no products and is left out of the day's calories and macros.

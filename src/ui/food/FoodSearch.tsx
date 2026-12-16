@@ -12,6 +12,9 @@ import { useServices } from '../app/services';
 import { TextField } from '../components/fields';
 import { useI18n } from '../i18n/I18nProvider';
 
+/** How many foods each list shows. */
+const RESULTS = 30;
+
 /**
  * Search the user's foods and the national nutrition database (NUT-8). It starts from the item's own words as a
  * suggestion; nothing is linked until the user taps a food (IMP-7: the user confirms every match).
@@ -37,7 +40,8 @@ export function FoodSearch(props: {
     let live = true;
     if (props.onlyTyped && query.trim() === '') return;
     const timer = setTimeout(() => {
-      void foods.search(query, 6).then((r) => {
+      // Alphabetical (owner, DL-100), so the list is longer than a guess at the best few.
+      void foods.search(query, RESULTS).then((r) => {
         if (live) setResult(r);
       });
     }, 150);
@@ -113,6 +117,7 @@ export function FoodSearch(props: {
         </>
       )}
       {searched && mine.length === 0 && reference.length === 0 && <p className="muted">{t('food.noResults')}</p>}
+      {searched && result.more && <p className="hint">{t('food.more')}</p>}
       {result && result.attribution === null && <p className="muted">{t('food.referenceUnavailable')}</p>}
       {result?.attribution && reference.length > 0 && (
         <p className="muted small-print">{result.attribution[locale === 'en' ? 'en' : 'he']}</p>

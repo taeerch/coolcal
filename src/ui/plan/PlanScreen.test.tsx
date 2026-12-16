@@ -298,7 +298,7 @@ describe('PDF import → the plan as a menu → plan in force', () => {
     expect(within(editor()).getByText(/לא ידוע כמה זה "⁨כוס⁩" במזון הזה/)).toBeTruthy();
   });
 
-  it('IMP-7, DL-97, DL-98: an import links foods linked before and takes the plan’s alternatives; the draft says so', async () => {
+  it('IMP-7, DL-97, DL-99: an import links foods linked before, says so, and adds nothing else from the plan before', async () => {
     const { plans, foods } = await renderPlan([['ארוחת צהריים:', '1 כוס אורז']]);
     const rice = await foods.useReference('1');
     if (!rice.ok) throw new Error('no rice');
@@ -347,8 +347,9 @@ describe('PDF import → the plan as a menu → plan in force', () => {
     await choose(syntheticPdf([syntheticJpeg(1)]));
     await screen.findByRole('heading', PLAN_H1);
     expect(screen.getByText(/^מזונות שמחוברים למוצר: ⁨1⁩/)).toBeTruthy();
-    expect(screen.getByText('חלופות שהוספת, שעברו מהתפריט הקודם לאותם פריטים: ⁨1⁩.')).toBeTruthy();
-    expect(screen.getByText('ארוחות לפי מנות, בלי ספירת קלוריות: ⁨1⁩ (כמו בתפריט הקודם).')).toBeTruthy();
+    // DL-99: only the PDF's own menu: the alternative and the mark of the plan before are not taken.
+    expect(screen.queryByRole('button', { name: /פתיתים/ })).toBeNull();
+    expect(screen.queryByText(/לפי מנות/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /^1 כוס אורז/ }));
     expect(await screen.findByText('מוצר: ⁨אורז לבן, מבושל⁩')).toBeTruthy();
   });
