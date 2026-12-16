@@ -305,3 +305,23 @@ export function duplicateVersion(
     })),
   };
 }
+
+/**
+ * Whether a draft says the same as a version: the same menu, instructions and targets. Import notes and the
+ * order of fields do not count. An edit copy that says the same holds no changes (DL-103).
+ */
+export function sameMenu(draft: PlanVersion, version: PlanVersion): boolean {
+  const content = (v: PlanVersion) => {
+    const copy = duplicateVersion(v, v, 0);
+    return canonical({ instructions: copy.instructions, targets: copy.targets, dayTemplates: copy.dayTemplates });
+  };
+  return content(draft) === content(version);
+}
+
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : v,
+  );
+}

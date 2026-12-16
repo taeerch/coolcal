@@ -112,6 +112,7 @@
 | [DL-100](#dl-100) | Food search results in alphabetical order | UX | Decided (owner) |
 | [DL-101](#dl-101) | Values for earlier entries that had none | Product / data | Decided (owner) |
 | [DL-102](#dl-102) | History, first slice: a week or a month, averages over logged days, days on target | Product / UX | Decided |
+| [DL-103](#dl-103) | Menu changes that are not in force yet are said on Today and the plan screen, with the save at hand | UX / bug | Decided |
 
 ---
 
@@ -1105,3 +1106,15 @@
 - **Trade-off:** a day logged in part (say, breakfast only) counts as logged and lowers the averages: the meals count beside it shows that. Day tabs (a single day's summary) are Today's screen itself. The report (DAT-7) and CSV (DAT-3) come in the next slice.
 - **In one sentence:** "History sums up a week or a month over the days with entries, says on how many days each target was met, and opens any day on Today's screen to change it."
 - **Status:** decided and built (2026-12-16). **Links:** DIA-1, DIA-2, DIA-3, DIA-4, CHK-7, NUT-6, DL-93, DL-96.
+
+## DL-103 Menu changes that are not in force yet are said on Today and the plan screen, with the save at hand
+- **Problem:** the owner entered values for an item in the menu editor and they reached neither Today nor its totals. Reproduced: editing the plan in force works on a copy (PLN-15, DL-74). "Save product" stores the values in the copy, and only "save changes", at the very end of a long page, puts the copy in force. Leaving the editor kept the copy without a word: the plan screen listed it as a draft to "continue", Today showed the old menu, and nothing said changes were waiting.
+- **Options:** (a) every change to the plan in force takes effect at once, as a new version each time (alternatives from Today already work so, DL-91); (b) keep the copy, but say it is waiting wherever she looks and put the save within reach; (c) product values take effect at once and the rest waits for "save changes".
+- **Decision:** (b).
+  - When an edit copy of the plan in force says something else than it (same menu, instructions and targets, field order and import notes aside), Today and the plan screen show "there are menu changes not in force yet: until they are saved, Today does not show or count them", with "save changes" and "see the changes". If something blocks the save (a red mark), the editor opens at it.
+  - In the editor, "save changes" sits in a bar above the tab bar, with "the changes are not in force yet" beside it. A draft from an import keeps its button there too.
+  - The plan screen no longer lists the copy as a draft. A copy that says the same as the plan is not mentioned.
+- **Why:** the copy protects the menu while it is half changed (a removed meal or an item marked red should not reach Today midway), so (a) would bring that problem back. (c) would give one editor two meanings of "save". What was missing was being told.
+- **Trade-off:** one more step remains, now said where it matters. Saving puts the copy in force from today; days already logged get values filled in where they had none (DL-101).
+- **In one sentence:** "Changes to the menu wait in a copy until 'save changes', and now Today and the menu say so, with the button right there."
+- **Status:** decided and built (2026-12-16). **Links:** PLN-15, DL-74, DL-91, DL-101.

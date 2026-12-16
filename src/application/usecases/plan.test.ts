@@ -143,6 +143,25 @@ describe('plan use cases', () => {
     expect(await plans.editCopy('missing' as Id)).toBeUndefined();
   });
 
+  it('DL-103: an edit copy holds pending changes only when it says something else, until they are saved', async () => {
+    const { plans } = await setup();
+    const first = await plans.createDraft(draft());
+    await plans.activate(first);
+    const copy = await plans.editCopy(first);
+    const loaded = copy && (await plans.getVersion(copy));
+    if (!copy || !loaded) throw new Error('no copy');
+    expect(await plans.pendingEdit()).toBeNull();
+    await plans.saveDraft(loaded.version);
+    expect(await plans.pendingEdit()).toBeNull();
+    await plans.saveDraft({
+      ...loaded.version,
+      dayTemplates: [template('all', [0, 1, 2, 3, 4, 5, 6], 'synthetic rice')],
+    });
+    expect(await plans.pendingEdit()).toMatchObject({ versionId: copy });
+    expect((await plans.activate(copy)).ok).toBe(true);
+    expect(await plans.pendingEdit()).toBeNull();
+  });
+
   it('DL-91: an alternative is kept in a new version from that day, on the same item of other days and in a draft', async () => {
     const { plans, foods } = await setup();
     const saved = await foods.saveLabel({

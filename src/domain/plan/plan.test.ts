@@ -8,6 +8,7 @@ import type { Quantity } from '../units/quantity';
 import {
   activeVersionIdOn,
   duplicateVersion,
+  sameMenu,
   finalizeProblems,
   templateFor,
   type DayTemplate,
@@ -225,6 +226,28 @@ describe('duplicateVersion (PLN-15, DL-31)', () => {
       );
     expect(keys(copy)).toEqual(keys(original));
     expect(finalizeProblems(copy)).toEqual([]);
+  });
+});
+
+describe('sameMenu (DL-103)', () => {
+  it('a copy says the same whatever the order of its fields; another menu, note or target does not', () => {
+    const original = version({ status: 'final', lockedAt: at });
+    const copy = duplicateVersion(original, { id: id(9), createdAt: at, updatedAt: at }, 2);
+    // The same fields in the opposite order, at every level (a draft read back from storage may differ so).
+    const reverse = (v: unknown): unknown =>
+      Array.isArray(v)
+        ? v.map(reverse)
+        : v && typeof v === 'object'
+          ? Object.fromEntries(
+              Object.entries(v)
+                .reverse()
+                .map(([k, x]) => [k, reverse(x)]),
+            )
+          : v;
+    expect(sameMenu(copy, original)).toBe(true);
+    expect(sameMenu(reverse(copy) as PlanVersion, original)).toBe(true);
+    expect(sameMenu({ ...copy, instructions: [...copy.instructions, 'synthetic'] }, original)).toBe(false);
+    expect(sameMenu({ ...copy, targets: { energyKcal: { ideal: 1, source: 'manual' } } }, original)).toBe(false);
   });
 });
 

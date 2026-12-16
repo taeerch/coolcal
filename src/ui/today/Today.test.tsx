@@ -1,7 +1,7 @@
 // The Today checklist with in-memory storage (CHK-1, CHK-2, CHK-6, CHK-7, CHK-14, CHK-15). Synthetic plan only.
 import { afterEach, describe, expect, it } from 'vitest';
 import { memoryReferenceCatalog, SAMPLE_REFERENCE_FOODS } from '../../adapters/catalog/memoryCatalog';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Router } from 'wouter';
 import { memoryLocation } from 'wouter/memory-location';
 import { memoryStorage } from '../../adapters/persistence/memory/unitOfWork';
@@ -295,6 +295,25 @@ describe('Today checklist', () => {
     // DL-91: the picker starts at the option chosen last (yesterday's crackers).
     expect(box('קרקרים').getAttribute('aria-checked')).toBe('false');
     expect((screen.getByRole('button', { name: 'יום הבא' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('DL-103: menu changes not saved yet are said on Today, and can be saved from there', async () => {
+    const { plans } = await renderToday();
+    const active = await plans.forDay();
+    const copy = active && (await plans.editCopy(active.version.id));
+    const loaded = copy && (await plans.getVersion(copy));
+    if (!copy || !loaded) throw new Error('no copy');
+    await act(async () => {
+      await plans.saveDraft({ ...loaded.version, instructions: ['synthetic note'] });
+    });
+    const note = (await screen.findByText(/עוד לא נכנסו לתוקף/)).closest('.pending-note');
+    if (!(note instanceof HTMLElement)) throw new Error('no note');
+    expect(within(note).getByRole('link', { name: 'לראות את השינויים' }).getAttribute('href')).toBe(
+      `/plan/draft/${copy}`,
+    );
+    fireEvent.click(within(note).getByRole('button', { name: 'שמירת השינויים' }));
+    await waitFor(() => expect(screen.queryByText(/עוד לא נכנסו לתוקף/)).toBeNull());
+    expect((await plans.forDay())?.version.id).toBe(copy);
   });
 
   it('DL-73: entries of a plan deleted since are listed apart and can be removed', async () => {

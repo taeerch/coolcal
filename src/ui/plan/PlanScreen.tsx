@@ -14,6 +14,7 @@ import { useI18n } from '../i18n/I18nProvider';
 import type { MessageKey } from '../i18n/messages';
 import { useQuery, useServices } from '../app/services';
 import { rememberIgnoredLines } from './importSession';
+import { PendingChanges } from './PendingChanges';
 import { PlanMenu } from './PlanMenu';
 
 type ImportState =
@@ -75,15 +76,18 @@ export function PlanScreen() {
 
   const busy = state.kind === 'busy';
   const hasActive = active.status === 'ready' && active.data !== null;
+  // An edit copy of the plan in force is not a draft to continue: the note above the menu speaks for it (DL-103).
+  const activePlanId = active.status === 'ready' ? active.data?.plan.id : undefined;
+  const listed = drafts.status === 'ready' ? drafts.data.filter(({ plan }) => plan.id !== activePlanId) : [];
 
   return (
     <section className="screen plan">
       <h1>{t('nav.plan')}</h1>
 
-      {drafts.status === 'ready' && drafts.data.length > 0 && (
+      {listed.length > 0 && (
         <section className="panel" aria-labelledby="drafts-heading">
           <h2 id="drafts-heading">{t('plan.drafts')}</h2>
-          {drafts.data.map(({ plan, version }) => (
+          {listed.map(({ plan, version }) => (
             <DraftRow key={version.id} name={plan.name} versionId={version.id} createdAt={version.createdAt} />
           ))}
         </section>
@@ -181,6 +185,7 @@ function ActivePlan({ data, onEdit }: { data: ForDay; onEdit: (versionId: Id, op
       <h2 id="active-heading">
         {t('plan.active')}: <bdi>{data.plan.name}</bdi>
       </h2>
+      <PendingChanges />
       {!data.template && <p className="muted">{t('plan.noTemplateToday')}</p>}
       <p className="hint">{t('plan.tapToEdit')}</p>
       <PlanMenu

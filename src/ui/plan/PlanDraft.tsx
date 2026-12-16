@@ -439,7 +439,9 @@ function Editor({ plan, version, inForce }: { plan: Plan; version: PlanVersion; 
           </button>
         </div>
       )}
-      <div className="actions">
+      {/* At hand wherever she is in a long menu: until this is pressed nothing reaches Today (DL-103). */}
+      <div className="actions save-bar">
+        {inForce && <span className="muted">{t('plan.notInForce')}</span>}
         <button type="button" className="primary" onClick={() => void activate()}>
           {inForce ? t('plan.saveChanges') : t('review.activate')}
         </button>

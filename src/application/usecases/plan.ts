@@ -7,6 +7,7 @@ import {
   badTargets,
   duplicateVersion,
   finalizeProblems,
+  sameMenu,
   templateFor,
   type ComponentCategory,
   type DayTemplate,
@@ -420,6 +421,20 @@ export function planUseCases({ uow, clock, ids, bus }: PlanDeps) {
     },
 
     /** The plan in force on a day (default today), with that weekday's template (PLN-4, PLN-10). */
+    /**
+     * The open edit copy of the plan in force today, when it says something else: changes that are not in force
+     * yet, so Today neither shows nor counts them (DL-103).
+     */
+    async pendingEdit(): Promise<{ readonly versionId: Id; readonly planId: Id } | null> {
+      return uow.read(async (r) => {
+        const inForce = await planInForce(r, await today(r));
+        if (!inForce) return null;
+        const draft = (await r.plans.listVersions(inForce.plan.id)).find((v) => v.status === 'draft' && !v.deletedAt);
+        if (!draft || sameMenu(draft, inForce.version)) return null;
+        return { versionId: draft.id, planId: inForce.plan.id };
+      });
+    },
+
     async forDay(day?: DiaryDay): Promise<PlanForDay | null> {
       return uow.read(async (r) => planInForce(r, day ?? (await today(r))));
     },

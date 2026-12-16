@@ -25,6 +25,7 @@ import type { Component, Meal, PlanOption } from '../../domain/plan/plan';
 import { addDays, type DiaryDay } from '../../domain/shared/diaryDay';
 import { hasStepper, replacesCheckbox } from '../../domain/units/stepper';
 import { useQuery, useServices } from '../app/services';
+import { PendingChanges } from '../plan/PendingChanges';
 import { MacroCard } from './MacroCard';
 import { ProductLine } from './ProductLine';
 import { WaterCard } from './WaterCard';
@@ -103,6 +104,7 @@ export function Today({ initialDay }: { initialDay?: DiaryDay } = {}) {
         <SettingsLink />
       </header>
       <BackupReminder />
+      <PendingChanges />
       {data && (
         <nav className="day-nav" aria-label={t('today.days')}>
           <button type="button" className="secondary small" onClick={() => setDay(addDays(data.day, -1))}>

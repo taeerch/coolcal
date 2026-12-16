@@ -3,7 +3,7 @@
 // PLN-1, PLN-15, DL-65, DL-73, DL-74). Fake OCR, synthetic text only.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryReferenceCatalog, SAMPLE_REFERENCE_FOODS } from '../../adapters/catalog/memoryCatalog';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Router } from 'wouter';
 import { memoryLocation } from 'wouter/memory-location';
 import { memoryStorage } from '../../adapters/persistence/memory/unitOfWork';
@@ -177,6 +177,31 @@ describe('PDF import → the plan as a menu → plan in force', () => {
 
     expect(await screen.findByRole('button', { name: '2 פרוסות לחם שיפון' })).toBeTruthy();
     expect((await plans.forDay())?.version.number).toBe(2);
+  });
+
+  it('DL-103: changes not saved yet are said above the menu, not listed as a draft, and can be saved from there', async () => {
+    const { plans, location } = await renderPlan();
+    await choose(syntheticPdf([syntheticJpeg(1)]));
+    await screen.findByRole('heading', PLAN_H1);
+    fireEvent.click(screen.getByRole('button', { name: 'לפריט הבא' }));
+    fireEvent.click(screen.getByRole('button', { name: 'נכון כך' }));
+    fireEvent.click(screen.getByRole('button', { name: 'הפעלת התפריט' }));
+    await screen.findByRole('heading', { name: /התפריט הפעיל/ });
+    expect(screen.queryByRole('status')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '2 פרוסות לחם מלא' }));
+    expect(await screen.findByText('השינויים עוד לא בתוקף')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('מזון'), { target: { value: 'לחם שיפון' } });
+    await waitFor(async () => expect(await plans.pendingEdit()).not.toBeNull());
+    act(() => location.navigate('/plan'));
+
+    const note = await screen.findByRole('status');
+    expect(note.textContent).toContain('עוד לא נכנסו לתוקף');
+    expect(screen.queryByRole('heading', { name: 'טיוטות' })).toBeNull();
+    expect(screen.getByRole('button', { name: '2 פרוסות לחם מלא' })).toBeTruthy();
+    fireEvent.click(within(note).getByRole('button', { name: 'שמירת השינויים' }));
+    expect(await screen.findByRole('button', { name: '2 פרוסות לחם שיפון' })).toBeTruthy();
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('DL-73: a draft imported twice can be deleted from the list, and the plan in force too', async () => {

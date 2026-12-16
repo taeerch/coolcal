@@ -23,6 +23,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 - Owner review of the prototype: Today is a ✓ checklist with no "complete meal" action (CHK-6, DL-40); charts run left → right (DL-39); water glass 150 ml shown as an icon (HYD-1); "eaten out" is a checkbox next to lunch only (CHK-14); no global undo, water "−" with confirmation (CHK-10, HYD-2, DL-42).
 
 ### Fixed
+- **Menu changes left unsaved were silent** (owner, DL-103): values entered in the menu editor waited in the edit copy without a word. Today and the plan screen now say changes are waiting, with "save changes" at hand; in the editor that button stays in sight above the tab bar.
 - PDF import: an alternative without an amount takes the nearest amount before it in the line, not the first one; it is still marked for checking. Found in the owner's first import of her real plan (IMP-4, DL-72).
 
 ### Added

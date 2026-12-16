@@ -29,6 +29,7 @@ function renderAt(path: string, locale: 'he' | 'en' = 'he') {
       calendar: async () => ({ today: day, weekStart: 0 }),
       period: async () => ({ today: day, days: [] }),
     },
+    plans: { pendingEdit: async () => null },
     foods: { list: async () => [] },
     water: { day: async () => ({ day, drinks: [], totalMl: 0, glassMl: 250, targetMl: null }) },
   } as unknown as AppServices;
